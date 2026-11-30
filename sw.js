@@ -12,3 +12,11 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.includes('/assets/')) e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then(keep)));
   else e.respondWith(fetch(e.request).then(keep).catch(() => caches.match(e.request).then((hit) => hit || caches.match('./'))));
 });
+// Tapping a due alert brings the open page to the front.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
+    const mine = all.find((c) => c.url.startsWith(self.registration.scope));
+    return mine ? mine.focus() : self.clients.openWindow(self.registration.scope);
+  }));
+});
