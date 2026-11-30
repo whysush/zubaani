@@ -1,6 +1,6 @@
 // Works offline after the first visit. Pages come from the network first (so updates
 // arrive), and hashed files in assets/ from the cache first (they never change).
-const CACHE = 'zubaani-v1';
+const CACHE = 'zubaani-v2';
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './icon.svg', './manifest.webmanifest'])).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(
   // this site shares its domain with others: only ever delete our own old caches
