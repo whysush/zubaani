@@ -1,0 +1,137 @@
+import type { Lang } from './lang/langs';
+
+export type Source = 'app' | 'lock' | 'bubble' | 'console';
+
+export interface Customer {
+  id: string;
+  name: string;
+  flat?: string;        // flat or house number: "604", "A-204" (its digits must match exactly)
+  building?: string;    // "Sai Residency"
+  place?: string;       // street or area: "Kirana Gali"
+  landmark?: string;    // "Shiv Mandir"
+  aliases: string[];    // nicknames the shop uses: "Verma ji", "607 wale"
+  callName?: string;    // how read-backs address them ("Sharma ji")
+  createdAt: number;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  aliases: string[];
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  price: number;
+  aliases: string[];
+}
+
+/** A word this shop uses that we learned from a correction ("thanda" = cold drink). */
+export interface LearnedWord {
+  word: string;
+  label: string;
+  price?: number;
+  productId?: string;
+  learnedAt: number;
+}
+
+export type EntryKind = 'opening' | 'credit' | 'payment' | 'settlement' | 'reversal';
+
+/** Append-only. `delta` is the change to what the customer owes (+ owes more). */
+export interface LedgerEntry {
+  id: string;
+  ts: number;
+  customerId: string;
+  kind: EntryKind;
+  delta: number;
+  item?: string;
+  heard?: string;        // what the shopkeeper said
+  source: Source;
+  reversesId?: string;
+  todoId?: string;       // the "collect money" to-do this payment completed
+  removed?: boolean;     // taken off on request ("120 hatado"), not money received
+}
+
+export type Repeat = 'daily' | 'weekly' | 'monthly';
+/** "Every 2 weeks on Mon and Thu" = { repeat: 'weekly', every: 2, days: [1, 4] } (0 = Sunday). */
+export interface Recur { repeat?: Repeat; every?: number; days?: number[] }
+export interface Step { id: string; text: string; done: boolean }
+export type TaskKind = 'reminder' | 'delivery';
+export interface Task {
+  id: string;
+  kind: TaskKind;
+  text: string;
+  customerId?: string;
+  supplierId?: string;
+  item?: string;
+  dueAt?: number;
+  hasTime?: boolean;     // dueAt is a time, not just a day
+  repeat?: Repeat;
+  every?: number;        // every 2nd, 3rd … day, week or month
+  days?: number[];       // weekly: on these days (0 = Sunday)
+  anchor?: number;       // a repeating to-do was snoozed: its own date, which the next one is counted from
+  urgent?: boolean;
+  notes?: string;
+  steps?: Step[];        // checklist
+  tags?: string[];       // "#supplier"
+  collect?: number;      // money to collect from the customer: offers "Record payment"
+  doneAt?: number;
+  whenLabel?: string;    // old saved data only; "kal" goes stale, so dueAt is shown instead
+  createdAt: number;
+  status: 'open' | 'done' | 'cancelled';
+  source: Source;
+  heard?: string;
+}
+
+export interface OrderItem {
+  id: string;
+  item: string;
+  qty?: number;
+  unit?: string;         // "kg", "packet"
+  createdAt: number;
+  status: 'open' | 'done' | 'cancelled';
+  source: Source;
+}
+
+export interface Subscription {
+  id: string;
+  customerId: string;
+  item: string;
+  schedule: string;   // older entries: only these words ("roz subah"), and they count as daily
+  qty?: number;
+  unit?: string;      // "litre"
+  repeat?: Repeat;    // how often, as for a to-do
+  every?: number;
+  days?: number[];
+  start?: number;     // the first day; "every 2 days" counts from here
+  done?: string[];    // days it was delivered: "2026-11-30"
+  source?: Source;
+  createdAt?: number;
+  stopped?: boolean;  // ended for good (kept, so that it can be undone)
+  change?: { id: string; at: number; before: Subscription | null }; // the last spoken change, for Undo
+  pauses: { id: string; from: number; to: number; source: Source; createdAt?: number }[];
+}
+
+export interface Settings {
+  alerts?: boolean;       // website: system notifications for due to-dos while it is open
+  lang: Lang;             // mic, voice, replies and app text
+  bubble?: boolean;       // Android: floating mic over other apps
+  lockMic?: boolean;      // Android: mic notification on the lock screen
+  autoSendFlow: boolean;
+  speak: boolean;
+  lockedBalance: boolean; // allow hearing a balance on the lock screen (off by default)
+}
+
+export interface ShopData {
+  customers: Customer[];
+  suppliers: Supplier[];
+  products: Product[];
+  learned: LearnedWord[];
+  ledger: LedgerEntry[];
+  tasks: Task[];
+  orders: OrderItem[];
+  subscriptions: Subscription[];
+  reviewed: string[];     // ids of lock-screen entries the owner has checked
+  settings: Settings;
+}

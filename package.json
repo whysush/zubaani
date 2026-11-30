@@ -1,0 +1,50 @@
+{
+  "name": "zubaani",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/server.mjs",
+    "test": "tsx --test src/core/core.test.ts tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node tests/e2e/browser.mjs",
+    "test:mic": "node tests/e2e/mic.mjs",
+    "test:voice": "node tests/e2e/voice.mjs",
+    "bench": "tsx scripts/bench.ts",
+    "build:pages": "BASE_PATH=/zubaani/ vite build --outDir dist-pages"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@fontsource-variable/anek-bangla": "^5.3.0",
+    "@fontsource-variable/anek-devanagari": "^5.3.0",
+    "@fontsource-variable/anek-gujarati": "^5.3.0",
+    "@fontsource-variable/anek-gurmukhi": "^5.3.0",
+    "@fontsource-variable/anek-kannada": "^5.3.0",
+    "@fontsource-variable/anek-latin": "^5.3.0",
+    "@fontsource-variable/anek-malayalam": "^5.3.0",
+    "@fontsource-variable/anek-odia": "^5.3.0",
+    "@fontsource-variable/anek-tamil": "^5.3.0",
+    "@fontsource-variable/anek-telugu": "^5.3.0",
+    "@fontsource-variable/noto-sans-arabic": "^5.3.0",
+    "onnxruntime-web": "^1.31.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.7.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "puppeteer-core": "^24.43.1",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.4.6"
+  }
+}

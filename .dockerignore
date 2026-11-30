@@ -1,0 +1,14 @@
+node_modules
+dist
+.env
+.git
+*.log
+android
+release
+dist-pages
+tests
+*.p12
+
+*.ogg
+*.pdf
+pitch-deck

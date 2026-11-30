@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Zubaani</string>
+    <string name="title_activity_main">Zubaani</string>
+    <string name="package_name">io.github.whysush.zubaani</string>
+    <string name="custom_url_scheme">io.github.whysush.zubaani</string>
+    <string name="talk_channel">Microphone</string>
+    <string name="reminder_channel">Reminders</string>
+    <string name="talk_title">Zubaani</string>
+    <string name="talk_text">Tap to speak · बोलने के लिए दबाएँ</string>
+    <string name="bubble_label">Speak to Zubaani</string>
+    <string name="reminder_locked">Reminder</string>
+</resources>
