@@ -80,7 +80,7 @@ test('"supplier ko call karna" is a to-do', () => {
 });
 
 test('misheard "rupees" is not an item', () => {
-  for (const w of ['repes', 'repeas', 'repees', 'reppees', 'rupeez', 'rupees']) {
+  for (const w of ['repes', 'repeas', 'repees', 'reppees', 'rupeez', 'rupees', 'repeates', 'repeats', 'repeatas']) {
     const t = talk(makeCtx('hi'), `add fifty ${w} for papu`, 'haan');
     assert.deepEqual(t.saved, ['c5:50'], w);
     assert.doesNotMatch(t.replies[0].en, /rep|rupee/i, w);

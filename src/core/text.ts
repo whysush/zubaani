@@ -164,7 +164,7 @@ export function tokenize(text: string): Token[] {
     for (const part0 of ((indic && nativeWord(src)) || (indic ? toRoman(src) : src)).toLowerCase().split(/[^a-z0-9₹:.]+/)) {
       if (!part0) continue;
       // "rupees" as English speech recognition often hears it: never an item
-      const raw = !indic && /^r[eu]p+(?:e|i|ea|ie|ey)+[sz]$/.test(part0) ? 'rupees' : indic ? devWord(/[\u0900-\u097f]/.test(src) && !nativeWord(src) ? dropSilentA(part0) : part0) : part0;
+      const raw = !indic && /^r[eu]p+(?:e|i|ea|ie|ey)+(?:t(?:e|a)?)?[sz]$/.test(part0) ? 'rupees' : indic ? devWord(/[\u0900-\u097f]/.test(src) && !nativeWord(src) ? dropSilentA(part0) : part0) : part0;
       // chat spelling: "kardiye" = "kar diye", "lautadiya" = "lauta diya"; "wapis", "vapas" = "wapas"
       const joined = raw.match(/^(kar|de|lautaa?|chukaa?|wapas|wapis|bhar|utaa?r|niptaa?)(diye|diya|diyaa|die|dia|di)$/);
       for (const part of joined ? joined.slice(1) : [raw]) {
