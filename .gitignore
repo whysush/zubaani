@@ -1,19 +1,16 @@
 node_modules
 dist
+dist-pages
 .env
 *.log
 .DS_Store
-dist-pages
-release/
-*.apk
-*.aab
-*.p12
+
+# never publish keys or personal files
 *.jks
 *.keystore
+*.p12
 key.properties
-local.properties
-
-# personal files
 *.ogg
-/*.pdf
+*.pdf
 /pitch-deck/
+/release/

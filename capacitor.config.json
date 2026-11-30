@@ -1,7 +1,0 @@
-{
-  "appId": "io.github.whysush.zubaani",
-  "appName": "Zubaani",
-  "webDir": "dist",
-  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
-  "server": { "androidScheme": "https" }
-}

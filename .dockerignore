@@ -1,14 +1,8 @@
 node_modules
 dist
+dist-pages
 .env
 .git
 *.log
-android
-release
-dist-pages
 tests
-*.p12
-
-*.ogg
-*.pdf
-pitch-deck
+README.md

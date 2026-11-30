@@ -1,4 +1,4 @@
-// Bridge to the Android app (android/…/ZubaaniPlugin.java). On the web, `native` is null.
+// Bridge to the native Android app (not in this repository). On the web, `native` is null.
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 
 export interface NativeResult { alternatives: string[]; error?: 'empty' | 'network' | 'unsupported' | 'cancelled' }
