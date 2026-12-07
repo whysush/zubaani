@@ -16,6 +16,11 @@ Natural voice, Hindi and English (optional)
   anyone who uses the voice; please read them:
   https://huggingface.co/Supertone/supertonic-3
 
+QR codes for UPI payments
+  qrcode-generator by Kazuhiko Arase, MIT licence:
+  https://github.com/kazuhikoarase/qrcode-generator
+  "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+
 Runs the models in the browser
   ONNX Runtime Web, Copyright (c) Microsoft Corporation, MIT licence:
   https://github.com/microsoft/onnxruntime/blob/main/LICENSE
