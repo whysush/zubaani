@@ -6,6 +6,7 @@ import { makeCtx, talk } from './helpers';
 import { HINDI_NATIVE } from '../src/core/nativeWords';
 import { findNumbers, toHindiWords } from '../src/core/numbers';
 import { tokenize } from '../src/core/text';
+import { canonTokens } from '../src/core/lang/front';
 
 test('every Hindi number from 0 to 99, in every common spelling', () => {
   HINDI_NATIVE.forEach((spellings, v) => {
@@ -85,4 +86,15 @@ test('misheard "rupees" is not an item', () => {
     assert.deepEqual(t.saved, ['c5:50'], w);
     assert.doesNotMatch(t.replies[0].en, /rep|rupee/i, w);
   }
+});
+
+test('everyday words for 150 and 250 in every Indian language', () => {
+  const W: Record<string, [string, number][]> = {
+    hi: [['डेढ़ सौ', 150], ['ढाई सौ', 250]], mr: [['दीडशे', 150], ['अडीचशे', 250]], gu: [['દોઢસો', 150], ['અઢીસો', 250]],
+    bn: [['দেড়শো', 150], ['দেড়শ', 150], ['আড়াইশো', 250], ['সাড়ে তিনশো', 350]], pa: [['ਡੇਢ ਸੌ', 150], ['ਢਾਈ ਸੌ', 250]], ur: [['ڈیڑھ سو', 150], ['ڈھائی سو', 250]],
+    or: [['ଦେଢ଼ଶହ', 150], ['ଅଢ଼େଇଶହ', 250]], te: [['నూటయాభై', 150], ['రెండువందల యాభై', 250]], ta: [['நூற்றைம்பது', 150], ['இருநூற்றைம்பது', 250]],
+    kn: [['ನೂರೈವತ್ತು', 150], ['ಇನ್ನೂರೈವತ್ತು', 250]], ml: [['നൂറ്റമ്പത്', 150], ['ഇരുനൂറ്റമ്പത്', 250]],
+  };
+  for (const [l, ws] of Object.entries(W)) for (const [w, v] of ws) assert.deepEqual(findNumbers(canonTokens(w, l as 'hi')).map((x) => x.value), [v], `${l}: ${w}`);
+  assert.deepEqual(talk(makeCtx('bn'), 'শর্মা দেড়শো টাকা দিয়েছে', 'হ্যাঁ').saved, ['c3:-150']);
 });

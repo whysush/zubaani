@@ -2,8 +2,8 @@
 // Other languages are first rewritten into canonical Hinglish tokens (lang/front.ts).
 // No LLM is needed. Customers, amounts and dates are matched by code
 // (match.ts, numbers.ts, when.ts), never invented.
-import { Recur, Customer, LearnedWord, OrderItem, Product, Supplier, Task, Subscription } from './types';
-import { hasIndic, norm, Token, titleCase } from './text';
+import { Recur, Customer, LearnedWord, OrderItem, Product, Supplier, Task, Subscription, PaymentMode, Purchase } from './types';
+import { hasIndic, norm, Token, titleCase, toRoman, dropSilentA } from './text';
 import { canonTokens, detectLang } from './lang/front';
 import { Lang } from './lang/langs';
 import { PackLang, PACKS } from './lang/packs';
@@ -13,6 +13,7 @@ import { narrowByPlace, NEAR, placeHits } from './place';
 import { accountTrigger, hasAddress, isFlatCode, NewAccount, NOT_A_NAME, parseAccount, refusesAccount } from './account';
 import { halfWords, paidBack, shopGave, didNotHappen, fromAccount, gotMoney, shopTook, Source, sourceOf, looksLikeOrder, namesLastEntry, offWords, refuses, replaces, saysAdd, saysAll } from './direction';
 import { asksForList, findTodos, firstOn, ListFilter, listFilter, parseEdit, takeTags, TodoEdit, wantsAllDone, wantsClearDone, wantsReopen, firstVerb, hasActionWord, isAhead, isExplicitEntry, isExplicitTodo, listChange, OpenItem, parseRepeat, Repeat, startsWithBuy, startsWithVerb, todoText, urgentWords } from './todo';
+import { parsePeriod, paymentMode, Period } from './khata';
 import { deliveryIntent, DELIVERY_WORDS, isActive } from './deliveries';
 import { parseDateRange, parseWhen, When, DateRange } from './when';
 
@@ -22,7 +23,8 @@ export type IntentType =
   | 'add_credit' | 'record_payment' | 'settle_balance' | 'get_balance' | 'share_statement'
   | 'add_to_order_list' | 'add_reminder' | 'add_delivery' | 'pause_subscription' | 'undo_last'
   | 'remove_amount' | 'list_tasks' | 'complete_task' | 'cancel_task' | 'move_task'
-  | 'add_sub' | 'list_subs' | 'sub_done' | 'stop_sub' | 'resume_sub'
+  | 'get_history' | 'send_upi' | 'add_alias' | 'add_purchase' | 'list_restock'
+  | 'add_sub' | 'list_subs' | 'sub_done' | 'sub_skip' | 'sub_bill' | 'stop_sub' | 'resume_sub'
   | 'open_account' | 'edit_task' | 'reopen_task' | 'all_done' | 'clear_done';
 
 export type CustomerRef = MatchResult<Customer> | { status: 'none' };
@@ -61,6 +63,8 @@ export interface Parsed {
   unsure?: boolean;           // add or take off? The app must ask
   account?: NewAccount;       // open_account: name and address
   paid?: boolean;             // open_account: the amount was paid in, not given on credit
+  mode?: PaymentMode;         // cash, UPI, card: how money was paid in
+  period?: Period;            // get_history: which days
   clash?: string[];           // two different customers were named → ask for one at a time
   heard: string;
 }
@@ -82,6 +86,7 @@ export interface Ctx {
   tasks?: Task[];             // open to-dos can be completed, moved or removed by voice
   orders?: OrderItem[];
   subscriptions?: Subscription[]; // repeat deliveries
+  purchases?: Purchase[];         // stock bought
 }
 
 // ---------------- vocabulary ----------------
@@ -89,6 +94,7 @@ const W = (s: string) => s.split(/\s+/).filter(Boolean).map(norm);
 const set = (s: string) => new Set(W(s));
 
 const STOP = set(`
+  bheje bheja bheji bhejdiye bhejdiya
   ke ka ki ko ne se mein me main mai par pe pr aur bhi to toh hai hain he tha thi the ho hua hui gaya gayi gaye gai
   kar karo kardo karna karni karne karke kiya kiye ki kijiye kariye karein karen karde krdo kr
   do de dena dedo diya diye die dia dijiye dete lo le lena liya liye lia le gaye le gayi
@@ -148,7 +154,7 @@ const RX = {
   settle: P('clear', 'settle', 'saaf kar', 'chukta', 'poora hisaab', 'pura hisab', 'hisaab barabar', 'full payment', 'khata band', 'nil kar'),
   balance: P('kitna', 'kitne', 'kitni', 'how much', 'balance', 'baaki hai', 'baaki hain', 'baki hai', 'kya baaki', 'bacha hai', 'dikhao', 'dikha do', 'show', 'owe'),
   view: P('dikhao', 'dikha do', 'show', 'khol', 'kholo', 'open'),
-  payment: P('ne diye', 'ne de diye', 'ne diya', 'ne die', 'ne de die', 'de gaye', 'de gayi', 'de gai', 'de gaya', 'de diye', 'jama', 'paid', 'pay kiya', 'pay kar diya', 'mil gaye', 'mile', 'received', 'gave', 'chukaye', 'lautaye', 'wapas kiye', 'wapas diye', 'payment'),
+  payment: P('ne bheje', 'ne bheja', 'ne bheji', 'ne bhej diye', 'ne bhej diya', 'ne transfer kiye', 'ne transfer kiya', 'ne transfer kar diye', 'ne send kiye', 'ne diye', 'ne de diye', 'ne diya', 'ne die', 'ne de die', 'de gaye', 'de gayi', 'de gai', 'de gaya', 'de diye', 'jama', 'paid', 'pay kiya', 'pay kar diya', 'mil gaye', 'mile', 'received', 'gave', 'chukaye', 'lautaye', 'wapas kiye', 'wapas diye', 'payment'),
   credit: P('likho', 'likh do', 'likh lo', 'likhna', 'likh', 'add', 'jodo', 'jod do', 'udhaar', 'udhar', 'credit', 'khaate mein', 'khate mein', 'khate me', 'khaate me', 'khata mein', 'le gaye', 'le gayi', 'le gaya', 'liya', 'liye', 'daal do', 'dal do', 'chadha do', 'chadhao', 'put'),
 };
 
@@ -277,7 +283,8 @@ function isComplete(p: Parsed): boolean {
     case 'add_reminder': return !!p.text && p.text.split(' ').length >= 2;
     case 'add_delivery': return p.customer.status !== 'none' && !!(p.item || p.itemText);
     case 'open_account': case 'edit_task': case 'reopen_task': case 'all_done': case 'clear_done':
-    case 'list_subs': case 'sub_done': return true;
+    case 'list_subs': case 'sub_done': case 'get_history': case 'send_upi': case 'list_restock': return true;
+    case 'add_purchase': return !!(p.item || p.itemText);
     case 'add_sub': return p.customer.status !== 'none' && !!(p.item || p.itemText);
     case 'list_tasks': case 'complete_task': case 'cancel_task': case 'move_task': case 'undo_last': return true;
     default: return p.customer.status !== 'none';
@@ -286,6 +293,8 @@ function isComplete(p: Parsed): boolean {
 
 export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: IntentType): Parsed | null {
   const now = ctx.now ?? new Date();
+  const nick = force ? null : nicknameTaught(text, ctx);
+  if (nick) return { type: 'add_alias', customer: nick.customer, amount: {}, text: nick.alias, heard: text };
   const tokens = shopTokens(text, ctx, lang);
   if (!tokens.length) return null;
   const nt = ' ' + tokens.map((t) => t.n).join(' ') + ' ';
@@ -372,11 +381,15 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
     content: tokens.some((t, i) => !side.has(i) && !used.has(i) && !who.has(i) && !!t.src && !STOP.has(t.n) && !DELIVERY_WORDS.has(t.n) && !/^[\d₹]/.test(t.raw)),
     exists: named.length ? subs.some((x) => named.includes(x.customerId)) : !hasCustomer && subs.length > 0,
   });
+  // "Ramesh ki is hafte ki entries", "Ramesh ne pichle mahine kitna liya": a question, never an entry
+  const khataType = force || deliveryType ? null : khataQuestion(nt, tokens, hasCustomer, money.length > 0, now);
+  // "Raju se 20 packet doodh liye 600 mein", "stock aaya 10 kg cheeni": stock bought, never a customer's khata
+  const stockType = force || deliveryType || khataType ? null : stockSentence(nt, tokens, used, ctx, hasCustomer, isAhead(text, lang));
   // "what do I have to deliver today" also counts the deliveries on the to-do list
-  const special = force || deliveryType ? null : specialTodo(text, nt, tokens, ctx, lang, open, named, money.length > 0); // "do" in "what do I have" is not the Hindi two
+  const special = force || deliveryType || khataType || stockType ? null : specialTodo(text, nt, tokens, ctx, lang, open, named, money.length > 0); // "do" in "what do I have" is not the Hindi two
   if (special) return { customer: { status: 'none' }, amount: {}, when: later ?? undefined, heard: text, ...special };
   const verb = firstVerb(tokens, side);
-  const type = force ?? deliveryType ?? detectIntent(nt, {
+  const type = force ?? deliveryType ?? khataType?.type ?? stockType?.type ?? detectIntent(nt, {
     hasCustomer, hasMoney: money.length > 0, hasProduct: productSpans.length > 0, hasRange: range !== null,
     numbersLeft: findNumbers(tokens, dates).length > 0,
     half: half.size > 0, source, off: off.size > 0, dated: dates.size > 0, ahead: isAhead(text, lang), verb, tokens,
@@ -389,11 +402,22 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
     return { type, customer: { status: 'none' }, amount: {}, when: later ?? undefined, targets: findTodos(tokens, type === 'move_task' ? side : dates, open), heard: text };
   }
 
+  // stock: "5 cylinder" is how many; "600 mein", "₹600", "for 600" is what it cost
+  if (type === 'add_purchase' && qty === undefined) {
+    const n = money.find((m) => { const next = tokens[m.end], prev = tokens[m.start - 1]; return !!next && !/^[\d₹]/.test(next.raw) && !MONEY_AFTER.has(next.n) && !['mein', 'me', 'ka', 'ki', 'ke'].includes(next.n) && prev?.raw !== '₹' && prev?.n !== 'for' && prev?.n !== 'rs'; });
+    if (n) { qty = validQty(n.value); money.splice(money.indexOf(n), 1); }
+  }
   // order list: the first number is a quantity, not money
   if (type === 'add_to_order_list' && qty === undefined && money.length) { qty = validQty(money[0].value); money.length = 0; }
 
+  // how it was paid: never part of a name or an item
+  const pm = ['record_payment', 'settle_balance', 'open_account', 'add_credit'].includes(type) ? paymentMode(tokens) : null;
+  pm?.idx.forEach((i) => used.add(i));
+  if (khataType?.idx) khataType.idx.forEach((i) => used.add(i));
+
   // 6. supplier
-  let supplier: Supplier | undefined;
+  let supplier: Supplier | undefined = stockType?.supplier;
+  stockType?.idx.forEach((i) => used.add(i));
   if (type === 'add_reminder' || type === 'add_to_order_list') {
     for (const ng of ngrams(tokens, used, 3)) {
       const m = matchByName(ng.text, ctx.suppliers);
@@ -403,8 +427,9 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
 
   // 7. customer by name
   const flatCustomer = customer.status !== 'none';
-  const needsCustomer = !['add_to_order_list', 'undo_last', 'add_reminder', 'list_subs'].includes(type) && !(type === 'sub_done' && !hasCustomer);
+  const needsCustomer = !['add_to_order_list', 'undo_last', 'add_reminder', 'list_subs', 'add_purchase', 'list_restock'].includes(type) && !(type === 'sub_done' && !hasCustomer);
   if (deliveryType) dates.forEach((i) => used.add(i));
+  if (deliveryType === 'sub_bill') parsePeriod(tokens, now)?.idx.forEach((i) => used.add(i));
   let clash: string[] | undefined;
   // a name inside a place ("Verma Tower wale Ramesh") is not the customer, if another name is said
   const outside = needsCustomer && placeWords.size ? findCustomerByName(tokens, new Set([...used, ...placeWords]), ctx.customers) : null;
@@ -487,6 +512,9 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
     if (parsed.unsure && last && !item) parsed.itemText = showAll(left.slice(0, ends || looksLikeOrder(last.raw) ? -1 : undefined)) || undefined;
   }
   if (type === 'get_balance') parsed.view = has(nt, RX.view);
+  if (pm && (type === 'record_payment' || type === 'settle_balance')) parsed.mode = pm.mode;
+  if (type === 'get_history') parsed.period = khataType?.period;
+  if (type === 'sub_bill') parsed.period = parsePeriod(tokens, now)?.period;
   if (type === 'add_reminder' || type === 'add_delivery' || deliveryType) {
     parsed.when = later ?? parsed.when;
     parsed.repeat = repeat?.repeat;
@@ -522,6 +550,76 @@ const REMIND = set('yaad dila dilana dilao dilaana dilaiye rakhna dilaa');
 const validQty = (n: number) => (n > 0 && n < 100000 ? n : undefined);
 const idsOf = (m: MatchResult<Customer> | { status: 'none' }): Customer[] =>
   m.status === 'resolved' || m.status === 'guess' ? [m.item] : m.status === 'ambiguous' ? m.options : [];
+
+const BOUGHT = / (?:liye|liya|li|kharida|kharide|kharidi|mangaya|mangwaya|aaya|aya|aaye|aye|aayi|ayi|aai|ai|bought|purchased|got|received) /;
+const STOCK = / (?:stock|maal|mal|purchase|purchased|bought) /;
+const RESTOCK = / (?:restock|reorder|kya mangana|kya mangwana|kya mangwana hai|kya lana|kya khatam|stock kab|kab mangana|what to order|what should i order|what to buy|stock suggestion|stock suggestions) /;
+/** Stock bought (from a supplier, or "stock aaya"), or a question about what to restock. */
+function stockSentence(nt: string, tokens: Token[], used: Set<number>, ctx: Ctx, hasCustomer: boolean, ahead: boolean): { type: IntentType; supplier?: Supplier; idx: number[] } | null {
+  if (RESTOCK.test(nt) && !hasCustomer) return { type: 'list_restock', idx: [] };
+  if (ahead || has(nt, RX.reminder) || isExplicitTodo(nt) || !BOUGHT.test(nt)) return null;
+  let supplier: Supplier | undefined, idx: number[] = [];
+  for (const ng of ngrams(tokens, used, 3)) {
+    const m = matchByName(ng.text, ctx.suppliers);
+    if (m.status === 'resolved') { supplier = m.item; idx = ng.idx; break; }
+  }
+  // a customer named in the sentence makes it about their khata, unless it says "stock" or "maal"
+  if (!supplier && !STOCK.test(nt)) return null;
+  if (hasCustomer && !supplier && !STOCK.test(nt)) return null;
+  const words = tokens.flatMap((t, i) => (/^(?:stock|maal|mal|purchase|purchased|bought|liye|liya|li|kharida|kharide|kharidi|mangaya|mangwaya|aaya|aya|aaye|aye|aayi|ayi|aai|ai|got|received|mein|me|ka|ke|ki|se|from|for|wale|wala)$/.test(t.n) ? [i] : []));
+  return { type: 'add_purchase', supplier, idx: [...idx, ...words] };
+}
+
+const HISTORY = / (?:entries|entry|entriyan|entriya|history|transactions|transaction|len den|lena dena|lenden|kya kya) /;
+const ASKS = / (?:kitna|kitne|kitni|kya|how much|what|dikhao|dikha|batao|bata|show|tell) /;
+const TOOK = / (?:liya|liye|li|diya|diye|di|kharida|kharide|took|paid|bought|spent|gave|lauta|lautaye|chukaya) /;
+const UPI_WORD = / (?:upi|gpay|phonepe|paytm|bhim) /;
+const LINK = / (?:link|request|qr) /;
+const SEND = / (?:bhejo|bhej|bhejna|bhejdo|send|share|do|dedo|de) /;
+const DONE_PAST = / (?:diye|diya|die|dia|bheje|bheja|bheji|kiye|kiya|paid|sent|received|mile|mila|aaye|aya|aaya) /;
+/** Questions about the khata that are not entries: history in a period, and a UPI payment link. */
+function khataQuestion(nt: string, tokens: Token[], hasCustomer: boolean, hasMoney: boolean, now: Date): { type: IntentType; period?: Period; idx?: number[] } | null {
+  if (!hasCustomer || has(nt, RX.reminder) || isExplicitTodo(nt)) return null;
+  if (UPI_WORD.test(nt) && (LINK.test(nt) || SEND.test(nt)) && !DONE_PAST.test(nt)) {
+    return { type: 'send_upi', idx: tokens.flatMap((t, i) => (/^(?:upi|gpay|phonepe|paytm|bhim|link|request|qr|payment|pay)$/.test(t.n) ? [i] : [])) };
+  }
+  if (hasMoney) return null;
+  const p = parsePeriod(tokens, now);
+  if (HISTORY.test(nt) || (p && ASKS.test(nt) && (TOOK.test(nt) || / (?:hisab|hisaab|khata) /.test(nt)))) {
+    return { type: 'get_history', period: p?.period, idx: [...(p?.idx ?? []), ...tokens.flatMap((t, i) => (/^(?:entries|entry|entriyan|entriya|history|transactions?)$/.test(t.n) ? [i] : []))] };
+  }
+  return null;
+}
+
+const CALLED = new Set(['kehte', 'kahte', 'kehta', 'bolte', 'bulate', 'pukarte', 'kahiye', 'bulao', 'call']);
+const MEANS = new Set(['matlab', 'yaani', 'yani', 'means', 'mtlb']);
+const FILLER = new Set(['bhi', 'log', 'sab', 'hum', 'ham', 'is', 'hai', 'hain', 'he', 'h', 'ka', 'ki', 'ke', 'the', 'naam', 'nickname', 'doosra', 'dusra', 'also', 'name']);
+/**
+ * Teaching a nickname: "Pappu ko Golu bhi kehte hain", "Golu matlab Pappu",
+ * "Pappu ka doosra naam Golu hai", "Pappu's nickname is Golu". The name must be a customer;
+ * the nickname is whatever words are left, as they were said.
+ */
+function nicknameTaught(text: string, ctx: Ctx): { customer: CustomerRef; alias: string } | null {
+  const said = text.trim().replace(/[.!?।]+$/, '').split(/\s+/);
+  const r = said.map((w) => norm((hasIndic(w) ? dropSilentA(toRoman(w)) : w).toLowerCase().replace(/['’]s$/, '').replace(/[^a-z0-9]/g, '')));
+  const clean = (ws: string[], from: number[]) => ws.filter((_, i) => !FILLER.has(r[from[i]])).map((w) => w.replace(/['’]s$/, '')).join(' ').replace(/^["“'‘]|["”'’]$/g, '').trim();
+  const idx = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, k) => a + k);
+  let name: number[] = [], alias: number[] = [];
+  const called = r.findIndex((w) => CALLED.has(w)), ko = r.lastIndexOf('ko', called);
+  const means = r.findIndex((w) => MEANS.has(w));
+  const nickAt = r.findIndex((w, i) => w === 'nickname' || ((w === 'dusra' || w === 'dosra') && r[i + 1] === 'nam') || (w === 'nam' && r[i + 1] === 'bhi'));
+  if (called > 1 && ko > 0 && ko < called - 1 && r[0] !== 'call') { name = idx(0, ko); alias = idx(ko + 1, called); }
+  else if (means > 0 && means < r.length - 1) { alias = idx(0, means); name = idx(means + 1, r.length); }
+  else if (nickAt > 0) {
+    const after = r[nickAt] === 'nickname' || r[nickAt] === 'nam' ? nickAt + 1 : nickAt + 2;
+    name = idx(0, nickAt); alias = idx(after, r.length);
+  } else return null;
+  const who = clean(name.map((i) => said[i]), name), nick = clean(alias.map((i) => said[i]), alias);
+  if (!who || !nick || nick.length > 30 || /\d/.test(nick) || nick.split(' ').length > 3) return null;
+  const m = matchCustomer(who, ctx.customers);
+  if (m.status === 'unknown') return null;
+  return { customer: m, alias: nick.split(' ').map((w) => (hasIndic(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ') };
+}
 
 /** Commands about the to-do list that need more than one keyword. */
 function specialTodo(text: string, nt: string, tokens: Token[], ctx: Ctx, lang: Lang, open: OpenItem[], named: string[], hasNumber: boolean): (Pick<Parsed, 'type'> & Partial<Parsed>) | null {
@@ -632,6 +730,8 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   if (has(nt, RX.settle) && (hasCustomer || !/ saf /.test(nt) || / (khata|hisab) /.test(nt))) return 'settle_balance';
   // "Ramesh ko 50 de diye": the shop gave him money, so he owes more
   if (hasMoney && / ko /.test(nt) && !/ (ne|muje|mujhe|mujhko|humko|hamko|wapas|jama) /.test(nt) && / (diye|diya|die|dia) /.test(nt) && !has(nt, RX.balance)) return 'add_credit';
+  // "Ramesh ne UPI se 100 bheje": Ramesh sent the money ("Ramesh ko 100 bheje" is the shop sending it)
+  if (hasMoney && / ne /.test(nt) && !/ ko /.test(nt) && / (?:bheje|bheja|bheji|bhejdiye|bhejdiya) /.test(nt) && !s.ahead) return 'record_payment';
   // "X ne <amount> diye" — the verb usually comes after the amount
   const gavePayment = / ne /.test(nt) && / (diye|diya|die|dia|de|diyo) /.test(nt) && !has(nt, RX.credit);
   if (has(nt, RX.balance) && !has(nt, RX.payment) && !gavePayment) return 'get_balance';

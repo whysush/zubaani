@@ -8,6 +8,7 @@ import { dayName, formatDue, repeatText } from '../core/lang/format';
 import { formatINR } from '../core/numbers';
 import { newId } from '../core/ledger';
 import { howOften, isActive, withAmount } from '../core/deliveries';
+import { StockSection } from './Stock';
 import { Category, categoryOf, firstOn, isLate } from '../core/todo';
 import { matchesSearch } from '../core/search';
 import { phonetic } from '../core/match';
@@ -162,6 +163,7 @@ export function TodoTab() {
         </section>
       )}
 
+      {plain && <StockSection />}
       {plain && shop.subscriptions.some(isActive) && (
         <section>
           <Title><T k="daily" /></Title>

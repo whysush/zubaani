@@ -36,6 +36,8 @@ export interface LearnedWord {
   learnedAt: number;
 }
 
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'other';
+
 export type EntryKind = 'opening' | 'credit' | 'payment' | 'settlement' | 'reversal';
 
 /** Append-only. `delta` is the change to what the customer owes (+ owes more). */
@@ -51,6 +53,8 @@ export interface LedgerEntry {
   reversesId?: string;
   todoId?: string;       // the "collect money" to-do this payment completed
   removed?: boolean;     // taken off on request ("120 hatado"), not money received
+  mode?: PaymentMode;    // how money was paid in
+  confirmed?: { by: 'mic' | 'typed' | 'tap'; at: number }; // the yes that saved it (older entries have none)
 }
 
 export type Repeat = 'daily' | 'weekly' | 'monthly';
@@ -106,6 +110,10 @@ export interface Subscription {
   days?: number[];
   start?: number;     // the first day; "every 2 days" counts from here
   done?: string[];    // days it was delivered: "2026-11-30"
+  skipped?: string[]; // days it was due but not delivered
+  log?: { at: number; day: string; to: 'done' | 'skipped' | 'pending' }[]; // every tick and untick, so a correction keeps its history
+  rate?: number;      // rupees for one unit (one litre, one can); without it, the product's price
+  billed?: Record<string, string>; // month ("2026-11") → the khata entry that billed it
   source?: Source;
   createdAt?: number;
   stopped?: boolean;  // ended for good (kept, so that it can be undone)
@@ -121,7 +129,22 @@ export interface Settings {
   autoSendFlow: boolean;
   speak: boolean;
   lockedBalance: boolean; // allow hearing a balance on the lock screen (off by default)
+  bigAmount?: number;     // from this amount on, money needs a second yes (default 2000)
+  upiId?: string;         // the shop's UPI ID, for payment links
+  shopName?: string;      // shown as the payee in UPI links and on statements
+  lock?: { pinHash: string; salt: string; rounds: number; credentialId?: string; onOpen?: boolean }; // the app PIN (see src/security.ts)
 }
+
+/** Stock bought for the shop. Never part of a customer's khata. */
+export interface Purchase {
+  id: string; at: number; item: string; qty?: number; unit?: string; cost?: number; // cost: what was paid, in rupees
+  supplierId?: string; source: Source; heard?: string; cancelled?: boolean;
+}
+
+/** Things done with the book that are not entries in it: exports, shares, backups, settings. */
+export interface AuditEvent { id: string; at: number; action: AuditAction; detail?: string; source: Source }
+export type AuditAction = 'export_csv' | 'export_pdf' | 'backup' | 'restore' | 'share_statement' | 'share_upi' | 'share_bill'
+  | 'settings' | 'pin_set' | 'pin_removed' | 'pin_failed' | 'fingerprint_added' | 'start_empty' | 'demo_reset' | 'alias' | 'learned_removed'
 
 export interface ShopData {
   customers: Customer[];
@@ -133,5 +156,7 @@ export interface ShopData {
   orders: OrderItem[];
   subscriptions: Subscription[];
   reviewed: string[];     // ids of lock-screen entries the owner has checked
+  audit?: AuditEvent[];   // newest last; only the latest 500 are kept
+  purchases?: Purchase[]; // stock bought (append-only: a mistake is cancelled, not removed)
   settings: Settings;
 }

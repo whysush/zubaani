@@ -6,6 +6,9 @@ import { placeText } from '../core/place';
 import { matchesSearch, searchText } from '../core/search';
 import { EntryForm, EntryKindChoice, KindSwitch } from './Assistant';
 import { DeliveriesView } from './Deliveries';
+import { PilotCard, ActivityCard, DataCard, ExportCard, LockCard, Printable, PrintJob, ShopSettings } from './Shop';
+import { askPin, isSealed, openBackup, sealBackup } from '../security';
+import { useAssistantCtx } from '../useAssistant';
 import { VoiceSettings } from './Voice';
 import { Avatar, Field, Icon, Title } from './kit';
 import { Lang, LANGS } from '../core/lang/langs';
@@ -96,6 +99,33 @@ function Customers({ open }: { open: (id: string) => void }) {
   );
 }
 
+/** Nicknames: what the shop calls this customer. They are used to find them by voice. */
+function Nicknames({ id }: { id: string }) {
+  const shop = useShop();
+  const { t } = useT();
+  const [v, setV] = useState('');
+  const [taken, setTaken] = useState(false);
+  const c = shop.customers.find((x) => x.id === id);
+  if (!c) return null;
+  const add = () => { if (!v.trim()) return; const ok = store.setNickname(id, v, true); setTaken(!ok); if (ok) setV(''); };
+  return (
+    <div data-testid="nicknames">
+      <div className="mb-1 text-sm font-medium text-muted"><T k="nicknames" /></div>
+      <div className="mb-2 flex flex-wrap gap-1">
+        {c.aliases.map((a) => (
+          <span key={a} className="inline-flex items-center gap-1 rounded-full bg-canvas py-1 pe-1 ps-3 text-sm"><bdi>{a}</bdi>
+            <button type="button" aria-label={`${t('remove')}: ${a}`} onClick={() => store.setNickname(id, a, false)} className="grid h-7 w-7 place-items-center rounded-full text-muted"><Icon name="close" size={14} /></button></span>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <input data-testid="nick-input" value={v} maxLength={30} dir="auto" aria-label={t('nicknames')} onChange={(e) => { setV(e.target.value); setTaken(false); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className="field min-w-0 flex-1" />
+        <button type="button" data-testid="nick-add" onClick={add} disabled={!v.trim()} className="btn-line shrink-0"><span><T k="addNick" /></span></button>
+      </div>
+      {taken && <div role="alert" className="mt-1 text-sm text-red-700">{t('samePerson')}</div>}
+    </div>
+  );
+}
+
 const ADDRESS = [['flat', 'flatNo'], ['building', 'building'], ['place', 'area'], ['landmark', 'landmark']] as const;
 
 /** Add a customer, or change one. Every part of the address is optional. */
@@ -127,6 +157,7 @@ function CustomerForm({ customer, done }: { customer?: Customer; done: () => voi
         )}</Field>
       ))}
       {same && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{t('samePerson')}</div>}
+      {customer && <Nicknames id={customer.id} />}
       <div className="grid grid-cols-2 gap-2 pt-1">
         <button type="button" onClick={done} className="btn-line"><span><T k="close" /></span></button>
         <button disabled={!clean.name || same} className="btn-main"><span><T k="save" /></span></button>
@@ -137,7 +168,8 @@ function CustomerForm({ customer, done }: { customer?: Customer; done: () => voi
 
 export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
   const shop = useShop();
-  const { t } = useT();
+  const { t, lang } = useT();
+  const a = useAssistantCtx();
   const [editing, setEditing] = useState(false);
   const [kind, setKind] = useState<EntryKindChoice | null>(null);
   const gone = useMemo(() => reversedIds(shop.ledger), [shop.ledger]);
@@ -173,7 +205,10 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
             <button data-testid="add-credit" onClick={() => setKind('add_credit')} className="btn-soft"><span><T k="kCredit" below /></span></button>
             <button data-testid="add-payment" onClick={() => setKind('record_payment')} className="btn-main"><span><T k="kPayment" below /></span></button>
           </div>
-          <button onClick={() => openWhatsApp(statementText(shop, id))} className="btn mt-1 w-full text-brand-700"><Icon name="share" size={18} /> <span><T k="sendStatement" below /></span></button>
+          <div className="mt-1 grid grid-cols-2 gap-1">
+            <button data-testid="send-statement" onClick={() => a.raw({ kind: 'action', action: 'share_statement', customerId: id, source: 'app', lang })} className="btn text-brand-700"><Icon name="share" size={18} /> <span><T k="sendStatement" below /></span></button>
+            <button data-testid="send-upi" onClick={() => a.raw({ kind: 'action', action: 'send_upi', customerId: id, source: 'app', lang })} className="btn text-brand-700"><span><T k="upiBtn" below /></span></button>
+          </div>
         </div>
       )}
       {kind && !editing && (
@@ -273,9 +308,15 @@ export function SettingsTab() {
   const put = (s: Partial<typeof shop.settings>) => store.update((d) => ({ ...d, settings: { ...d.settings, ...s } }));
   const toggle = (k: 'autoSendFlow' | 'speak' | 'lockedBalance') => put({ [k]: !shop.settings[k] });
 
+  const [pass, setPass] = useState('');
+  const [sealed, setSealed] = useState<string | null>(null); // a backup with a password, waiting for it
+  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
   const backup = async () => {
-    const name = `zubaani-backup-${new Date().toLocaleDateString('en-CA')}.json`;
-    const text = store.exportJson();
+    if (!(await askPin('backup'))) return;
+    const name = `zubaani-backup-${new Date().toLocaleDateString('en-CA')}${pass ? '-locked' : ''}.json`;
+    const text = pass ? await sealBackup(store.exportJson(), pass) : store.exportJson();
+    store.log('backup', pass ? 'with a password' : 'without a password');
+    setPass('');
     if (native) { await native.shareFile({ name, text }).catch((e) => setNote(String(e))); return; }
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const a = document.createElement('a');
@@ -284,8 +325,16 @@ export function SettingsTab() {
   };
   const restore = async (f: File | undefined) => {
     if (file.current) file.current.value = '';
-    if (!f || !confirm(t('eraseSure'))) return;
-    setNote(store.importJson(await f.text()) ? `✓ ${t('saved')}` : t('badBackup'));
+    if (!f || !confirm(t('eraseSure')) || !(await askPin('restore'))) return;
+    const text = await f.text();
+    if (isSealed(text)) { setSealed(text); setPass(''); return; }
+    setNote(store.importJson(text) ? `✓ ${t('saved')}` : t('badBackup'));
+  };
+  const unseal = async () => {
+    const text = sealed && (await openBackup(sealed, pass));
+    if (!text) { setNote(t('wrongPass')); return; }
+    setSealed(null); setPass('');
+    setNote(store.importJson(text) ? `✓ ${t('saved')}` : t('badBackup'));
   };
 
   return (
@@ -298,6 +347,7 @@ export function SettingsTab() {
         </select>
       </label>
       <VoiceSettings />
+      <ShopSettings />
       <div className="card divide-y divide-line">
         <Toggle on={shop.settings.speak} onClick={() => toggle('speak')} title={<T k="speakOn" />} />
         <Toggle on={shop.settings.autoSendFlow} onClick={() => toggle('autoSendFlow')} title={<T k="autoSend" />} sub="Wispr Flow" />
@@ -311,6 +361,10 @@ export function SettingsTab() {
         {native && <Toggle on={!!shop.settings.lockMic} title={t('lockMic')} onClick={async () => put({ lockMic: (await native!.setLockMic({ on: !shop.settings.lockMic })).on })} />}
         {native && <Toggle on={!!shop.settings.bubble} title={t('bubble')} onClick={async () => put({ bubble: (await native!.setBubble({ on: !shop.settings.bubble })).on })} />}
       </div>
+      <Field label={<T k={sealed ? 'restorePass' : 'backupPass'} />}>{(id) => (
+        <input id={id} data-testid="backup-pass" type="password" autoComplete="new-password" value={pass} maxLength={100} onChange={(e) => setPass(e.target.value)} className="field" />
+      )}</Field>
+      {sealed && <button data-testid="unseal" onClick={unseal} disabled={!pass} className="btn-main w-full"><span><T k="restore" /></span></button>}
       <div className="grid grid-cols-2 gap-2">
         <button onClick={backup} className="btn-main"><span><T k="backup" below /></span></button>
         <button onClick={() => file.current?.click()} className="btn-line"><span><T k="restore" below /></span></button>
@@ -325,11 +379,17 @@ export function SettingsTab() {
       <div className="card p-4">
         <div className="font-semibold"><span><T k="learned" /></span></div>
         {shop.learned.length === 0 ? <div className="text-sm text-muted">{t('none')}</div> : (
-          <ul className="mt-1 space-y-1">{shop.learned.map((l) => <li key={l.word}>“{l.word}” = {l.label}{l.price !== undefined ? ` (${formatINR(l.price)})` : ''}</li>)}</ul>
+          <ul className="mt-1 divide-y divide-line">{shop.learned.map((l) => <li key={l.word} className="flex items-center justify-between gap-2 py-1"><span className="min-w-0">“{l.word}” = {l.label}{l.price !== undefined ? ` · ${formatINR(l.price)}` : ''}<span className="block text-xs text-muted">{new Date(l.learnedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span></span><button data-testid="forget-word" aria-label={`${t('remove')}: ${l.word}`} onClick={() => store.forgetWord(l.word)} className="grid h-11 w-11 shrink-0 place-items-center text-muted"><Icon name="trash" size={16} /></button></li>)}</ul>
         )}
       </div>
-      <button data-testid="start-empty" onClick={() => { if (confirm(t('eraseSure'))) store.startEmpty(); }} className="btn w-full border border-line bg-white text-red-700"><span><T k="startEmpty" /></span></button>
-      <button onClick={() => { if (confirm(t('eraseSure'))) store.reset(); }} className="btn w-full text-sm text-muted"><span><T k="demoReset" /></span></button>
+      <ExportCard onPrint={setPrintJob} />
+      {printJob && <Printable job={printJob} done={() => setPrintJob(null)} />}
+      <LockCard />
+      <DataCard />
+      <ActivityCard />
+      <PilotCard />
+      <button data-testid="start-empty" onClick={async () => { if (confirm(t('eraseSure')) && (await askPin('erase'))) store.startEmpty(); }} className="btn w-full border border-line bg-white text-red-700"><span><T k="startEmpty" /></span></button>
+      <button onClick={async () => { if (confirm(t('eraseSure')) && (await askPin('erase'))) store.reset(); }} className="btn w-full text-sm text-muted"><span><T k="demoReset" /></span></button>
     </div>
   );
 }

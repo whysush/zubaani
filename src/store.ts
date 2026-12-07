@@ -1,6 +1,6 @@
 // Tiny persistent store (localStorage) + effect application.
 import { useSyncExternalStore } from 'react';
-import { ShopData, Source } from './core/types';
+import { AuditAction, ShopData, Source } from './core/types';
 import { seedData } from './core/seed';
 import { Effect, UndoTarget } from './core/engine';
 import { isReversed, newId, reversalFor } from './core/ledger';
@@ -14,7 +14,7 @@ const KEY = 'zubaani:v1';
 export const emptyShop = (settings: ShopData['settings']): ShopData =>
   ({ customers: [], suppliers: [], products: [], learned: [], ledger: [], tasks: [], orders: [], subscriptions: [], reviewed: [], settings });
 
-const LISTS = ['customers', 'suppliers', 'products', 'learned', 'ledger', 'tasks', 'orders', 'subscriptions', 'reviewed'] as const;
+const LISTS = ['customers', 'suppliers', 'products', 'learned', 'ledger', 'tasks', 'orders', 'subscriptions', 'reviewed', 'audit', 'purchases'] as const;
 
 /** Check that data from storage or a backup file really is a shop; null if not. */
 export function parseShop(raw: string): ShopData | null {
@@ -46,6 +46,7 @@ export function parseShop(raw: string): ShopData | null {
       unit: typeof x.unit === 'string' ? x.unit : undefined,
       start: Number.isFinite(x.start) ? x.start : undefined,
     }));
+    if (d.audit) d.audit = d.audit.filter((a) => typeof a?.id === 'string' && Number.isFinite(a.at) && typeof a.action === 'string').slice(-500);
     const ids = new Set(d.customers.map((c) => c.id));
     if (!d.ledger.every((e) => typeof e?.id === 'string' && Number.isFinite(e.delta) && Number.isFinite(e.ts) && ids.has(e.customerId))) return null;
     const settings = { ...seedData().settings, ...d.settings };
@@ -95,18 +96,24 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', sync);
 }
 
+/** Writes one line to the activity log (exports, shares, backups, settings). */
+function logged(s: ShopData, action: AuditAction, detail?: string, source: Source = 'app'): ShopData {
+  return { ...s, audit: [...(s.audit ?? []), { id: newId('a'), at: Date.now(), action, detail: detail?.slice(0, 200), source }].slice(-500) };
+}
+
 export const store = {
+  log(action: AuditAction, detail?: string, source: Source = 'app') { sync(); set(logged(state, action, detail, source)); },
   get: () => state,
   sync,
   subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
   update: (fn: (s: ShopData) => ShopData) => { sync(); set(fn(state)); },
-  reset: () => set({ ...seedData(), settings: state.settings }),
-  startEmpty: () => set(emptyShop(state.settings)),
+  reset: () => set(logged({ ...seedData(), settings: state.settings }, 'demo_reset')),
+  startEmpty: () => set(logged(emptyShop(state.settings), 'start_empty')),
   saveFailed: () => saveFailed,
   exportJson: () => JSON.stringify(state, null, 1),
   importJson(raw: string): boolean {
     const d = parseShop(raw);
-    if (d) set(d);
+    if (d) set(logged(d, 'restore'));
     return !!d;
   },
   /** Change a customer's name or address. Their entries stay with them (they are kept by id). */
@@ -114,6 +121,17 @@ export const store = {
     sync();
     set({ ...state, customers: state.customers.map((c) => (c.id === id ? renamed(c, to) : c)) });
   },
+  /** Nicknames from the customer's page. One nickname never names two people. Returns false if it would. */
+  setNickname(id: string, alias: string, on: boolean): boolean {
+    sync();
+    const c = state.customers.find((x) => x.id === id), key = normalizeName(alias);
+    if (!c || !key) return false;
+    if (on && state.customers.some((o) => o.id !== id && [o.name, ...o.aliases].some((n) => normalizeName(n) === key))) return false;
+    const aliases = on ? [...c.aliases.filter((a) => normalizeName(a) !== key), alias.trim()] : c.aliases.filter((a) => a !== alias);
+    set(logged({ ...state, customers: state.customers.map((x) => (x.id === id ? { ...x, aliases } : x)) }, 'alias', `${on ? 'added' : 'removed'} “${alias.trim()}” for ${c.name}`));
+    return true;
+  },
+  forgetWord(word: string) { sync(); set(logged({ ...state, learned: state.learned.filter((l) => l.word !== word) }, 'learned_removed', `“${word}”`)); },
   addCustomer(c: ShopData['customers'][number]) { sync(); set({ ...state, customers: [...state.customers, c] }); },
 
   apply(effects: Effect[]) {
@@ -197,6 +215,7 @@ function kindOf(s: ShopData, id: string): UndoTarget['kind'] {
   if (s.tasks.some((e) => e.id === id)) return 'task';
   if (s.orders.some((e) => e.id === id)) return 'order';
   if (s.subscriptions.some((x) => x.change?.id === id)) return 'subscription';
+  if (s.purchases?.some((x) => x.id === id)) return 'purchase';
   return 'pause';
 }
 
@@ -212,6 +231,12 @@ function applyOne(s: ShopData, e: Effect): ShopData {
       return { ...s, subscriptions: s.subscriptions.map((x) => (x.id === e.subscriptionId ? { ...x, pauses: [...x.pauses, e.pause] } : x)) };
     case 'subscription':
       return { ...s, subscriptions: s.subscriptions.some((x) => x.id === e.next.id) ? s.subscriptions.map((x) => (x.id === e.next.id ? e.next : x)) : [...s.subscriptions, e.next] };
+    case 'purchase': return { ...s, purchases: [...(s.purchases ?? []), e.purchase] };
+    case 'alias': {
+      const c = s.customers.find((x) => x.id === e.customerId);
+      if (!c || c.aliases.includes(e.alias)) return s;
+      return logged({ ...s, customers: s.customers.map((x) => (x.id === e.customerId ? { ...x, aliases: [...x.aliases, e.alias] } : x)) }, 'alias', `“${e.alias}” = ${c.name}`);
+    }
     case 'clear_done': return hideDone(s);
     case 'todo': {
       const { status, ...due } = e.change;
@@ -233,6 +258,7 @@ function reverse(s: ShopData, t: UndoTarget, source: Source): ShopData {
     return { ...s, tasks, ledger: [...s.ledger, reversalFor(entry, source)] };
   }
   if (t.kind === 'task') return { ...s, tasks: s.tasks.map((x) => (x.id === t.id ? { ...x, status: 'cancelled' } : x)) };
+  if (t.kind === 'purchase') return { ...s, purchases: (s.purchases ?? []).map((x) => (x.id === t.id ? { ...x, cancelled: true } : x)) };
   if (t.kind === 'order') return { ...s, orders: s.orders.map((x) => (x.id === t.id ? { ...x, status: 'cancelled' } : x)) };
   if (t.kind === 'subscription') {
     return { ...s, subscriptions: s.subscriptions.flatMap((x) => (x.change?.id !== t.id ? [x] : x.change.before ? [x.change.before] : [])) };

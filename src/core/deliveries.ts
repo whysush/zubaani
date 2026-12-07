@@ -35,11 +35,39 @@ export function ruleFallsOn(rule: Recur, start: number, at: number): boolean {
 export const dueOn = (s: Subscription, at: number) => isActive(s) && !pausedOn(s, at) && ruleFallsOn(ruleOf(s), s.start ?? 0, at);
 export const deliveredOn = (s: Subscription, at: number) => !!s.done?.includes(dayKey(at));
 
-/** Tick (or untick) one day. Only the latest 90 are kept. */
-export function withDelivered(s: Subscription, at: number, on = true): Subscription {
-  const key = dayKey(at), rest = (s.done ?? []).filter((x) => x !== key);
-  return { ...s, done: (on ? [...rest, key] : rest).slice(-90) };
+export const skippedOn = (s: Subscription, at: number) => !!s.skipped?.includes(dayKey(at));
+export type DayStatus = 'done' | 'skipped' | 'pending';
+/** Mark one day delivered, skipped or back to pending. Every change is logged; ticks are kept 400 days. */
+export function withStatus(s: Subscription, at: number, to: DayStatus): Subscription {
+  const key = dayKey(at);
+  const done = (s.done ?? []).filter((x) => x !== key), skipped = (s.skipped ?? []).filter((x) => x !== key);
+  if (to === 'done') done.push(key);
+  if (to === 'skipped') skipped.push(key);
+  return { ...s, done: done.slice(-400), skipped: skipped.slice(-400), log: [...(s.log ?? []), { at: Date.now(), day: key, to }].slice(-500) };
 }
+/** Tick (or untick) one day. */
+export const withDelivered = (s: Subscription, at: number, on = true) => withStatus(s, at, on ? 'done' : 'pending');
+
+/** What one day was: delivered, skipped, paused, not due, or still to do. */
+export function dayState(s: Subscription, at: number): DayStatus | 'paused' | 'off' {
+  if (deliveredOn(s, at)) return 'done';
+  if (skippedOn(s, at)) return 'skipped';
+  if (pausedOn(s, at)) return 'paused';
+  return ruleFallsOn(ruleOf(s), s.start ?? 0, at) && isActive(s) ? 'pending' : 'off';
+}
+
+// ---------------- monthly bills ----------------
+export const monthKey = (ts: number) => dayKey(ts).slice(0, 7);
+export interface Bill { month: string; days: string[]; qty: number; units: number; rate: number; amount: number }
+/** A month's bill from the days actually delivered (not the schedule), at the delivery's rate. */
+export function billFor(s: Subscription, month: string, g: Goods): Bill | null {
+  const rate = s.rate ?? lookupProduct(s.item, g.products, g.learned)?.price;
+  if (!rate || rate <= 0) return null;
+  const days = (s.done ?? []).filter((d) => d.startsWith(month)).sort();
+  const qty = s.qty ?? 1;
+  return { month, days, qty, units: Math.round(days.length * qty * 1000) / 1000, rate, amount: Math.round(days.length * qty * rate * 100) / 100 };
+}
+export const monthName = (month: string, locale = 'en-IN') => new Date(`${month}-01T00:00:00`).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
 
 type Goods = { products: Product[]; learned: LearnedWord[] };
 /** "Milk", "doodh" and "Amul doodh" are the same thing. */
@@ -57,7 +85,7 @@ export function howOften(lang: Lang, s: Subscription): string {
 }
 
 /** One line in the deliveries view: a repeat delivery, or a repeating delivery to-do with a time. */
-export interface Row { key: string; customerId: string; item: string; sub?: Subscription; task?: Task; due: boolean; done: boolean }
+export interface Row { key: string; customerId: string; item: string; sub?: Subscription; task?: Task; due: boolean; done: boolean; skipped?: boolean }
 export interface Group { key: string; label: string; rows: Row[]; due: number; done: number }
 
 export function deliveryGroups(shop: Goods & { customers: Customer[]; subscriptions: Subscription[]; tasks: Task[] }, at: number): Group[] {
@@ -67,7 +95,7 @@ export function deliveryGroups(shop: Goods & { customers: Customer[]; subscripti
   const rows: Row[] = [
     ...shop.subscriptions.filter((s) => isActive(s) && people.has(s.customerId)).map((s): Row => {
       const done = !!s.done?.includes(today);
-      return { key: s.id, customerId: s.customerId, item: s.item, sub: s, due: dueOn(s, at), done };
+      return { key: s.id, customerId: s.customerId, item: s.item, sub: s, due: dueOn(s, at) || done || !!s.skipped?.includes(today), done, skipped: !!s.skipped?.includes(today) };
     }),
     ...shop.tasks.filter((t) => t.kind === 'delivery' && t.repeat && t.status === 'open' && t.customerId && people.has(t.customerId)).map((t): Row => {
       const done = doneToday.has(`${t.customerId}|${t.text}`);
@@ -104,11 +132,14 @@ const MONEY = set('paisa paise pese rupaye rupees rupee rs udhaar udhari hisaab 
 const STOP = set('band stop roko rokdo hatao hatado hata remove delete cancel end');
 const FOREVER = set('hamesha permanently forever bilkul completely');
 const RESUME = set('chalu shuru resume restart start wapas');
+const SKIP = set('skip skipped chhoda chhod chodo chhodo');
+const BILL = set('bill invoice bil');
+const MAKE = set('banao bana banado banana bhejo bhej send make create nikalo nikal');
 /** Words of these sentences that are never an item. */
-export const DELIVERY_WORDS = new Set([...DELIVERY, ...WHO, ...GIVE, ...STOP, ...FOREVER, ...RESUME, ...FINISHED,
+export const DELIVERY_WORDS = new Set([...DELIVERY, ...WHO, ...GIVE, ...STOP, ...FOREVER, ...RESUME, ...FINISHED, ...SKIP, ...BILL, ...MAKE, ...set('kitna kitne hai karo kar do nahi nahin is pichle pichhle mahine month'),
   ...set('ghar par home house phir fir firse again all sab sabko everyone saari sari list dikhao batao show tell what which customers customer people log today for for good regular regularly repeat new naya nayi change badlo badal ab se from now onwards gets each morning evening subah shaam')]);
 
-export type DeliveryIntent = 'add_sub' | 'list_subs' | 'sub_done' | 'stop_sub' | 'resume_sub';
+export type DeliveryIntent = 'add_sub' | 'list_subs' | 'sub_done' | 'sub_skip' | 'sub_bill' | 'stop_sub' | 'resume_sub';
 export interface DeliverySigns {
   hasCustomer: boolean; hasProduct: boolean; hasMoney: boolean; hasUnit: boolean; repeats: boolean;
   clock: boolean;      // "6 baje": a to-do with an alert, not just a repeat delivery
@@ -119,10 +150,14 @@ export interface DeliverySigns {
 export function deliveryIntent(tokens: Token[], nt: string, s: DeliverySigns): DeliveryIntent | null {
   const any = (w: Set<string>) => tokens.some((t) => w.has(t.n));
   const word = any(DELIVERY);
+  // "Anil ka doodh ka bill banao", "Anil ka November ka bill"
+  if (s.exists && s.hasCustomer && any(BILL) && (any(MAKE) || s.dated || / (?:ka|ki|ke|for) /.test(nt)) && !any(PAST) && !s.hasMoney && !s.reminder) return 'sub_bill';
   if (s.reminder || s.hasMoney || any(MONEY)) return null;
 
   if (any(WHO) && !s.hasCustomer && (word || s.hasProduct) && (any(GIVE) || word) && !any(PAST) && !/ (?:call|cal|phone|fon) /.test(nt)) return 'list_subs';
   if (!s.hasCustomer && /^ (?:show |what |which |list )?(?:aj |aaj |today |todays |my |meri |sari |saari |all |the |repeat |regular |roz ki |ki |are )*(?:delivery|deliveries|delivri)(?: ki)?(?: list)?(?: today| aj| are there)? (?:dikhao|dikha do|batao|list|kya hai|kitni hai|today )?/.test(nt + ' ') && / (?:show|dikhao|dikha|batao|list|repeat|regular) /.test(nt)) return 'list_subs';
+  // "Anil ko aaj doodh nahi diya", "Anil ki delivery skip karo", "aaj Anil ka doodh nahi gaya"
+  if (s.exists && s.hasCustomer && (any(SKIP) || (any(NOT) && (word || s.hasProduct) && any(set('diya di diye dia gaya gayi gai hua hui pahuncha deliver delivered'))))) return 'sub_skip';
   if (any(NOT)) return null;
 
   if (s.exists && word && (any(ARRIVED) ? any(FINISHED) : any(FINISHED) && / (?:ho|kar|kr|de|is|are|done|completed?) /.test(nt)) && !/ (?:hai karna|karna|karni|dena|deni|hogi|hoga) /.test(nt)) return 'sub_done';

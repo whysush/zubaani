@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCtx, talk, TestCtx } from './helpers';
-import { dayKey, deliveredOn, deliveryGroups, dueOn, itemKey, ruleFallsOn, withDelivered } from '../src/core/deliveries';
+import { billFor, dayKey, dayState, deliveredOn, deliveryGroups, dueOn, itemKey, ruleFallsOn, withDelivered, withStatus } from '../src/core/deliveries';
 import { Subscription } from '../src/core/types';
 
 const at = (y: number, m: number, d: number, h = 10) => new Date(y, m - 1, d, h).getTime();
@@ -141,9 +141,12 @@ for (const [said, kind] of NOT_REPEAT) {
     assert.deepEqual(t.effects.map((e) => e.type), [kind], t.replies[0].en);
   });
 }
-test('"delivery nahi hui" ticks nothing', () => {
-  const t = talk(water(), 'Anil ki doodh ki delivery nahi hui', 'haan');
-  assert.ok(t.effects.every((e) => e.type !== 'subscription' && e.type !== 'ledger'), JSON.stringify(t.effects));
+test('"delivery nahi hui" marks the day skipped: never delivered, never money', () => {
+  const c = water();
+  const t = talk(c, 'Anil ki doodh ki delivery nahi hui', 'haan');
+  assert.ok(t.effects.every((e) => e.type !== 'ledger'), JSON.stringify(t.effects));
+  const s = of(c, 'c4', 'doodh')!;
+  assert.ok(!deliveredOn(s, c.now!.getTime()) && s.skipped?.includes(dayKey(c.now!.getTime())));
 });
 
 test('a locked phone can add a delivery, but never shows, changes, ticks or stops one', () => {
@@ -185,9 +188,52 @@ test('ticking and unticking a day; old entries count as daily; same items are gr
   assert.deepEqual(s.done, [dayKey(now)]);
   s = withDelivered(s, now, false);
   assert.deepEqual(s.done, []);
-  for (let i = 0; i < 200; i++) s = withDelivered(s, now + i * 86400000);
-  assert.equal(s.done!.length, 90);
+  for (let i = 0; i < 500; i++) s = withDelivered(s, now + i * 86400000);
+  assert.equal(s.done!.length, 400); // more than a year, so that any month can still be billed
   assert.ok(dueOn(c.subscriptions[0], now), 'old entry');
   const groups = deliveryGroups(c, now);
   assert.deepEqual(groups.map((g) => [g.label, g.rows.length, g.due]), [['Doodh', 2, 1], ['Paani ka can', 2, 1]]);
+});
+
+// ---------------- skipped days and monthly bills ----------------
+const billed = () => shop(sub('c3', 'Doodh', { qty: 2, unit: 'litre', rate: 30, done: ['2026-11-02', '2026-11-03', '2026-11-27', '2026-10-31'], skipped: ['2026-11-04'] }));
+test('skip: by voice and by the day, with every change logged', () => {
+  const c = billed(), now = c.now!.getTime();
+  assert.match(talk(c, 'Sharma ji ko aaj doodh nahi diya').replies[0].en, /Not delivered today: Sharma ji, 2 litre doodh\?/);
+  talk(c, 'Sharma ji ki delivery skip karo', 'haan');
+  let s = of(c, 'c3', 'doodh')!;
+  assert.equal(dayState(s, now), 'skipped');
+  s = withStatus(withStatus(s, now, 'done'), now, 'pending');
+  assert.equal(dayState(s, now), 'pending');
+  assert.deepEqual(s.log!.slice(-3).map((l) => l.to), ['skipped', 'done', 'pending']);
+  assert.ok(!s.skipped!.includes(dayKey(now)) && !s.done!.includes(dayKey(now)));
+});
+test('bills count only the days delivered, at the delivery’s rate, after a yes', () => {
+  const c = billed();
+  const asked = talk(c, 'Sharma ji ka is mahine ka doodh ka bill banao');
+  assert.match(asked.replies[0].en, /Sharma ji: Doodh, November 2026: 3 × 2 litre × ₹30 = ₹180\. Add it to the khata\?/);
+  assert.equal(asked.effects.length, 0);
+  const t = talk(c, 'Sharma ji ka is mahine ka doodh ka bill banao', 'haan');
+  assert.deepEqual(t.saved, ['c3:180']);
+  assert.match(talk(c, 'Sharma ji ka is mahine ka bill banao').replies[0].en, /already in the khata/); // never twice
+  assert.match(talk(c, 'Sharma ji ka October ka bill banao').replies[0].en, /October 2026: 1 × 2 litre × ₹30 = ₹60/);
+  const b = billFor(of(c, 'c3', 'doodh')!, '2026-11', c)!;
+  assert.deepEqual([b.days, b.units, b.amount], [['2026-11-02', '2026-11-03', '2026-11-27'], 6, 180]);
+});
+test('a reversed bill can be billed again; a bill with no rate or no deliveries is refused', () => {
+  const c = billed();
+  const t = talk(c, 'Sharma ji ka is mahine ka bill banao', 'haan');
+  const id = (t.effects.find((e) => e.type === 'ledger') as { entry: { id: string } }).entry.id;
+  c.ledger = [...c.ledger, { id: 'rv', ts: Date.now(), customerId: 'c3', kind: 'reversal', delta: -180, reversesId: id, source: 'app' }];
+  assert.deepEqual(talk(c, 'Sharma ji ka is mahine ka bill banao', 'haan').saved, ['c3:180']);
+  const d = shop(sub('c5', 'Akhbar', { done: ['2026-11-02'] }));
+  assert.match(talk(d, 'Pappu ka akhbar ka bill banao').replies[0].en, /no rate for Pappu's akhbar/);
+  const e = shop(sub('c5', 'Doodh', { rate: 30 }));
+  assert.match(talk(e, 'Pappu ka is mahine ka bill banao').replies[0].en, /no doodh was delivered in November 2026/);
+  // without its own rate, the product's price is used (Doodh: ₹33)
+  assert.equal(billFor(sub('c5', 'Doodh', { done: ['2026-11-02'] }), '2026-11', makeCtx())!.amount, 33);
+});
+test('a locked phone cannot skip or bill', () => {
+  const c = billed(); c.locked = true;
+  for (const s of ['Sharma ji ki delivery skip karo', 'Sharma ji ka is mahine ka bill banao']) assert.equal(talk(c, s, 'haan').effects.length, 0, s);
 });

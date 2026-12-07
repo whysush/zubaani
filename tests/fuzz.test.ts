@@ -17,7 +17,7 @@ import { makeCtx } from './helpers';
 // small seeded generator, so that a failure can be repeated
 function rng(seed: number) { return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const YES: Record<Lang, string> = { hi: 'haan', en: 'yes', bn: 'হ্যাঁ', mr: 'हो', te: 'అవును', ta: 'ஆமா', gu: 'હા', ur: 'ہاں', kn: 'ಹೌದು', or: 'ହଁ', ml: 'അതെ', pa: 'ਹਾਂ' };
-const HINGLISH = 'Ramesh Pappu Sharma ji ke ka ko ne khaate mein udhaar jama likho de diye kitna baaki dikhao clear kar do bhejna yaad dilana order list mein khatam band undo 604 607 wale 50 70 150.50 2500 0 999999999999 saath fifty dedh sau hazaar lakh crore rupaye maaza doodh thanda kal subah 6 baje 21 se 24 november tak aur , . haan nahi theek hai chhodo ₹ @c1 @zzz ₹20 :: 1e9 -5 NaN __proto__ constructor 🙂 naya khata kholo customer new account open a504 A-504 flat building road rehte unka unke ke_paas near named saath Mishra roz daily delivery ho gayi kisko dena hai doodh litre paani can hamesha band shuru har somvaar doosre din pahuncha diya lauta aadha pura'.split(' ');
+const HINGLISH = 'Ramesh Pappu Sharma ji ke ka ko ne khaate mein udhaar jama likho de diye kitna baaki dikhao clear kar do bhejna yaad dilana order list mein khatam band undo 604 607 wale 50 70 150.50 2500 0 999999999999 saath fifty dedh sau hazaar lakh crore rupaye maaza doodh thanda kal subah 6 baje 21 se 24 november tak aur , . haan nahi theek hai chhodo ₹ @c1 @zzz ₹20 :: 1e9 -5 NaN __proto__ constructor 🙂 naya khata kholo customer new account open a504 A-504 flat building road rehte unka unke ke_paas near named saath Mishra roz daily delivery ho gayi kisko dena hai doodh litre paani can hamesha band shuru har somvaar doosre din pahuncha diya lauta aadha pura UPI cash GPay se bheje kitna liya entries history hafte mahine bill banao skip nahi Golu kehte matlab Raju stock maal aaya kya mangana link packet kg 600 mein'.split(' ');
 
 for (const { code: l } of LANGS) {
   const vocab = l in PACKS ? PACKS[l as keyof typeof PACKS].words.split('\n').flatMap((x) => x.split(' = ')[1]?.split(',').map((w) => w.trim()) ?? []) : [];
@@ -57,6 +57,7 @@ for (const { code: l } of LANGS) {
           assert.ok(!/[0-9]/.test(text), `${where}: an answer with a number saved`);
         }
         if (locked) {
+          assert.ok(!res.reply.shareText && !res.effects.some((e) => e.type === 'alias' || e.type === 'purchase'), `${where}: a locked phone shared, taught or bought`);
           assert.ok(!res.reply.openDeliveries && !res.effects.some((e) => e.type === 'subscription' && e.next.change?.before), `${where}: a locked phone showed or changed a delivery`);
           assert.ok(!res.reply.share && !res.reply.navigate && !res.effects.some((e) => e.type === 'reverse'), where);
           assert.ok(!res.reply.text.includes('₹560'), `${where} revealed a balance`);

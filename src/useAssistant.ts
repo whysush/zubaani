@@ -11,6 +11,7 @@ import { speak, stopSpeaking, warmSpeech } from './voice/speak';
 import { builtInSupported, checkPack } from './voice/builtin';
 import { declineOffer, MicOutcome, useHoldToTalk } from './voice/mic';
 import { openWhatsApp, statementText } from './statement';
+import { corrected, micPressed, turn as pilotTurn } from './pilot';
 import { checkWispr, wisprAvailable, wisprTranscribe } from './voice/wispr';
 
 export interface QueuedItem { id: string; at: number; text?: string; blob?: Blob; source?: Source }
@@ -24,7 +25,7 @@ export interface Assistant {
   locked: boolean;
   mic: ReturnType<typeof useHoldToTalk>;
   listenWindowUntil: number;
-  send: (text: string, source: Source, alternatives?: string[]) => void;
+  send: (text: string, source: Source, alternatives?: string[], via?: 'mic' | 'typed' | 'tap') => void;
   raw: (input: Input) => void;
   doUndo: () => void;
   dismiss: () => void;
@@ -66,19 +67,23 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     const d = store.get();
     const ctx = { ...d, locked: optsRef.current.locked, lockedBalance: d.settings.lockedBalance, preferred: d.settings.lang };
     if (engineRef.current.phase.k === 'idle') engineRef.current = { ...engineRef.current, lang: d.settings.lang };
+    const startsFlow = engineRef.current.phase.k === 'idle';
     const res = step(engineRef.current, input, ctx);
     engineRef.current = res.state;
     setEngine(res.state);
     if (res.effects.length) store.apply(res.effects);
     const r = res.reply;
     setReply(r);
+    pilotTurn({ startsFlow, via, lang: r.lang, asked: r.tone === 'ask', savedMoney: res.effects.some((e) => e.type === 'ledger'), over: res.state.phase.k === 'idle' });
+    if (res.effects.some((e) => e.type === 'reverse')) corrected();
     // a new question must never stand next to the last entry's "Saved"
     if (r.tone === 'confirm' || r.tone === 'ask') setUndo(null);
     if (r.savedIds?.length) setUndo({ ids: r.savedIds, until: Date.now() + 10000 });
     if (r.openDeliveries) optsRef.current.onDeliveries?.();
     if (r.openTodos) optsRef.current.onTodos?.();
     if (r.navigate) optsRef.current.onNavigate(r.navigate);
-    if (r.share) openWhatsApp(statementText(store.get(), r.share, r.lang));
+    if (r.share) { openWhatsApp(statementText(store.get(), r.share, r.lang)); store.log('share_statement', d.customers.find((c) => c.id === r.share)?.name, optsRef.current.surface); }
+    if (r.shareText) { openWhatsApp(r.shareText); store.log('share_upi', r.shareText.match(/am=([\d.]+)/)?.[1], optsRef.current.surface); }
 
     const awaitingAnswer = r.tone === 'confirm' || r.tone === 'ask';
     if (!awaitingAnswer) setListenWindowUntil(0);
@@ -132,7 +137,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
         text = (await wisprTranscribe(o.blob, dictionary, d.settings.lang)) ?? text;
       }
       if (!text) { run({ kind: 'audio_error', error: 'empty' }, 'mic'); return; }
-      run({ kind: 'text', text, source: optsRef.current.surface, alternatives: text === o.text ? o.alternatives : undefined }, 'mic');
+      run({ kind: 'text', text, source: optsRef.current.surface, alternatives: text === o.text ? o.alternatives : undefined, via: 'mic' }, 'mic');
     } else if (o.kind === 'offline') queueOffline({ blob: o.blob });
     else {
       run({ kind: 'audio_error', error: o.error }, 'mic');
@@ -141,6 +146,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   }, [run]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mic = useHoldToTalk(onMic, lang);
+  useEffect(() => { if (mic.listening) micPressed(); }, [mic.listening]);
   const micRef = useRef(mic);
   micRef.current = mic;
 
@@ -188,17 +194,18 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     return () => clearTimeout(t);
   }, [undo]);
 
-  const send = useCallback((text: string, source: Source, alternatives?: string[]) => {
+  const send = useCallback((text: string, source: Source, alternatives?: string[], via: 'mic' | 'typed' | 'tap' = 'typed') => {
     stopSpeaking();
     micRef.current?.cancel();
     setBusy(true);
-    run({ kind: 'text', text, source, alternatives }, 'text');
+    run({ kind: 'text', text, source, alternatives, via }, 'text');
     setBusy(false);
   }, [run]);
 
   const doUndo = useCallback(() => {
     if (!undo) return;
     store.undoIds(undo.ids, optsRef.current.surface);
+    corrected();
     setUndo(null);
     say('undone');
   }, [undo, say]);

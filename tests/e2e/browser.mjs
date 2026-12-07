@@ -667,6 +667,216 @@ await check('laptop: the built-in voice comes first; with its card closed, the b
   await p.waitForFunction(() => /₹200 credit/.test(document.querySelector('[role=status][aria-live]')?.textContent), { timeout: 12000 });
   assert.equal(await p.evaluate(() => window.__tracks.length), 0);
 });
+// ---------------- khata, privacy and safety (Round 3) ----------------
+/** Downloads, WhatsApp links and printing are caught instead of happening. */
+const catcher = () => {
+  window.__files = []; window.__opened = []; window.__printed = 0;
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.download) fetch(this.href).then((r) => r.text()).then((text) => window.__files.push({ name: this.download, text }));
+    else click.call(this);
+  };
+  window.open = (u) => { window.__opened.push(String(u)); return null; };
+  window.print = () => { window.__printed++; window.__lastPrint = document.querySelector('#print-root')?.innerText; setTimeout(() => window.dispatchEvent(new Event('afterprint')), 50); };
+};
+const settingsTab = async (p) => { await p.click('[data-tab=settings]'); await sleep(80); };
+const typeIn = async (p, sel, text) => { await p.click(sel, { count: 3 }); await p.keyboard.press('Backspace'); await p.type(sel, text); };
+const files = (p) => p.evaluate(() => window.__files);
+const setPin = async (p, pin = '4321') => { await settingsTab(p); await p.type('[data-testid=pin-new]', pin); await p.type('[data-testid=pin-again]', pin); await p.click('[data-testid=pin-save]'); await sleep(900); };
+const givePin = async (p, pin = '4321') => { await p.waitForSelector('[data-testid=pin-dialog]', { timeout: 4000 }); await p.type('[data-testid=pin-input]', pin); await p.click('[data-testid=pin-ok]'); await sleep(900); };
+
+await check('khata: UPI ID, a UPI link by voice that never changes the book, and the large-amount limit', { before: catcher }, async (p) => {
+  await settingsTab(p);
+  await typeIn(p, '[data-testid=upi-id]', 'not an id');
+  assert.ok(await p.$eval('[data-testid=shop-save]', (e) => e.disabled), 'a wrong UPI ID was accepted');
+  await typeIn(p, '[data-testid=upi-id]', 'gupta@okicici'); await typeIn(p, '[data-testid=shop-name]', 'Gupta Kirana'); await typeIn(p, '[data-testid=big-limit]', '500');
+  await p.click('[data-testid=shop-save]'); await sleep(150);
+  const before = JSON.stringify((await shop(p)).ledger);
+  await say(p, 'Ramesh Verma ko UPI link bhejo');
+  assert.match(await card(p), /UPI link for ₹120/);
+  await clickText(p, '✓ Yes'); await sleep(150);
+  const opened = await p.evaluate(() => window.__opened);
+  assert.match(decodeURIComponent(opened[0]), /upi:\/\/pay\?pa=gupta@okicici&pn=Gupta%20Kirana&am=120\.00&cu=INR/);
+  assert.equal(JSON.stringify((await shop(p)).ledger), before);
+  await say(p, 'Pappu ke 600 likho'); await clickText(p, '✓ Yes');
+  assert.match(await card(p), /large amount/);
+  assert.equal(await owes(p, 'c5'), 0);
+  const log = (await shop(p)).audit.map((a) => a.action);
+  assert.ok(log.includes('settings') && log.includes('share_upi'), log.join());
+});
+await check('khata: the payment form records the mode, and how the entry was confirmed', { mobile: true }, async (p) => {
+  await p.click('main li button'); await p.click('[data-testid=add-payment]'); await sleep(60);
+  await p.type('form input[inputmode=decimal]', '70'); await p.click('[data-mode=upi]'); await clickText(p, 'Next');
+  assert.match(await card(p), /₹70 paid — UPI/);
+  await clickText(p, '✓ Yes');
+  const e = (await shop(p)).ledger.at(-1);
+  assert.deepEqual([e.delta, e.mode, e.confirmed?.by], [-70, 'upi', 'tap']);
+  await say(p, 'Sharma ji ne cash mein 20 diye'); await say(p, 'haan');
+  const f = (await shop(p)).ledger.at(-1);
+  assert.deepEqual([f.delta, f.mode, f.confirmed?.by], [-20, 'cash', 'typed']);
+  await say(p, 'Sunita Sharma ki is hafte ki entries');
+  assert.match(await card(p), /this week: .*−₹20.*paid ₹20/);
+});
+await check('privacy: a PIN guards backups and erasing; wrong tries are logged and wait', { before: catcher }, async (p) => {
+  p.on('dialog', (d) => d.accept());
+  await setPin(p);
+  await clickText(p, 'Back up');
+  await p.waitForSelector('[data-testid=pin-dialog]');
+  assert.equal((await files(p)).length, 0, 'backed up before the PIN');
+  for (let i = 0; i < 5; i++) { await p.type('[data-testid=pin-input]', '1111'); await p.click('[data-testid=pin-ok]'); await sleep(700); }
+  assert.match(await p.$eval('[data-testid=pin-dialog]', (e) => e.innerText), /Try again in \d+ seconds/);
+  assert.ok(await p.$eval('[data-testid=pin-ok]', (e) => e.disabled));
+  await clickText(p, 'Close'); await sleep(100);
+  assert.equal((await files(p)).length, 0);
+  assert.equal((await shop(p)).audit.filter((a) => a.action === 'pin_failed').length, 5);
+  await p.click('[data-testid=start-empty]'); await clickText(p, 'Close'); await sleep(100);
+  assert.ok((await shop(p)).customers.length > 0, 'erased without the PIN');
+});
+await check('privacy: a backup with a password, a wrong password, and restoring it', { before: catcher }, async (p) => {
+  p.on('dialog', (d) => d.accept());
+  await say(p, 'Pappu ke 77 likho'); await clickText(p, '✓ Yes');
+  await settingsTab(p);
+  await p.type('[data-testid=backup-pass]', 'chai-biscuit-9'); await clickText(p, 'Back up'); await sleep(1500);
+  const [file] = await files(p);
+  assert.match(file.name, /locked\.json$/);
+  assert.doesNotMatch(file.text, /Pappu|ledger/, 'the backup is readable without the password');
+  await say(p, 'Pappu ke 5 likho'); await clickText(p, '✓ Yes');
+  const input = await p.$('input[type=file]');
+  const path = `${process.env.TMPDIR ?? '/tmp'}/zubaani-test-backup-${Date.now()}.json`;
+  (await import('node:fs')).writeFileSync(path, file.text);
+  await input.uploadFile(path); await sleep(300);
+  await p.type('[data-testid=backup-pass]', 'wrong'); await p.click('[data-testid=unseal]'); await sleep(1500);
+  assert.match(await p.$eval('main', (e) => e.innerText), /Wrong password/);
+  assert.equal(await owes(p, 'c5'), 82);
+  await typeIn(p, '[data-testid=backup-pass]', 'chai-biscuit-9'); await p.click('[data-testid=unseal]'); await sleep(1500);
+  assert.equal(await owes(p, 'c5'), 77);
+  (await import('node:fs')).rmSync(path, { force: true });
+});
+await check('privacy: with "ask when the app opens", nothing of the book shows before the PIN', { mobile: true }, async (p) => {
+  await setPin(p);
+  await p.click('[data-testid=lock-on-open]'); await sleep(100);
+  await p.reload({ waitUntil: 'networkidle0' }); await sleep(300);
+  await p.evaluate(() => sessionStorage.clear()); await p.reload({ waitUntil: 'networkidle0' }); await sleep(300);
+  const shown = await p.$eval('body', (e) => e.innerText);
+  assert.doesNotMatch(shown, /Ramesh|Sharma|₹/, 'names or amounts shown while locked');
+  await givePin(p);
+  assert.match(await p.$eval('main', (e) => e.innerText), /Ramesh Yadav/);
+});
+await check('privacy: a fingerprint opens the PIN dialog (Chrome’s test authenticator)', {}, async (p) => {
+  const cdp = await p.createCDPSession();
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: false, hasUserVerification: true, isUserVerified: true } });
+  await setPin(p);
+  await p.click('[data-testid=add-finger]'); await givePin(p); await sleep(800);
+  assert.match(await p.$eval('[data-testid=lock-card]', (e) => e.innerText), /Fingerprint works too/);
+  await p.click('[data-testid=pin-remove]');
+  await p.waitForSelector('[data-testid=pin-finger]'); await p.click('[data-testid=pin-finger]'); await sleep(1200);
+  assert.equal((await shop(p)).settings.lock, undefined, 'the fingerprint did not unlock');
+});
+await check('exports: the spreadsheet and the printed statement add up to the app', { before: catcher }, async (p) => {
+  await say(p, 'Ramesh Verma ne UPI se 20 diye'); await clickText(p, '✓ Yes');
+  await settingsTab(p);
+  await p.click('[data-testid=export-csv]'); await sleep(500);
+  const [csv] = await files(p);
+  const d = await shop(p);
+  const total = d.ledger.reduce((s, e) => s + e.delta, 0);
+  assert.equal(Number(csv.text.trim().split('\r\n').at(-1).split(',')[1]), total);
+  assert.match(csv.text, /Payment,,-20,upi,tap/);
+  await p.select('[data-testid=export-who]', 'c2'); await p.click('[data-testid=export-pdf]'); await sleep(400);
+  assert.equal(await p.evaluate(() => window.__printed), 1);
+  const printed = await p.evaluate(() => window.__lastPrint);
+  assert.match(printed, /Ramesh Verma[\s\S]*UPI[\s\S]*Balance now\s*₹100/);
+  assert.doesNotMatch(printed, /Ramesh Yadav/);
+  assert.equal(await p.$('#print-root'), null, 'the printable page stayed after printing');
+  await p.click('[data-testid=activity] summary');
+  assert.match(await p.$eval('[data-testid=activity]', (e) => e.innerText), /Printed a statement[\s\S]*Exported a spreadsheet/);
+});
+
+await check('learning: a nickname taught by voice finds the customer; nicknames are edited on their page', { mobile: true }, async (p) => {
+  await say(p, 'Pappu ko Golu bhi kehte hain'); await clickText(p, '✓ Yes');
+  await say(p, 'Golu ke 30 likho');
+  assert.match(await card(p), /Pappu, “Golu” — ₹30/);
+  await clickText(p, '✓ Yes');
+  await p.click('[data-tab=kaam]'); await p.click('[data-tab=khata]'); await sleep(60);
+  await p.evaluate(() => [...document.querySelectorAll('main li button')].find((b) => /Pappu/.test(b.innerText)).click()); await sleep(60);
+  await p.click('[data-testid=edit]'); await sleep(60);
+  assert.match(await p.$eval('[data-testid=nicknames]', (e) => e.innerText), /Golu/);
+  await p.type('[data-testid=nick-input]', 'Verma ji'); await p.click('[data-testid=nick-add]'); await sleep(60);
+  assert.match(await p.$eval('[data-testid=nicknames]', (e) => e.innerText), /already exists/, 'one nickname named two people');
+  await p.click('[data-testid=nicknames] button[aria-label$=": Golu"]'); await sleep(60);
+  assert.ok(!(await shop(p)).customers.find((c) => c.id === 'c5').aliases.includes('Golu'));
+  assert.ok((await shop(p)).audit.filter((a) => a.action === 'alias').length >= 2);
+});
+await check('deliveries: skip today, a bill from the days delivered through a read-back, and a preview before sending', { mobile: true, before: catcher }, async (p) => {
+  await p.click('[data-book=deliveries]'); await sleep(60);
+  await p.click('[data-testid=skip]'); await sleep(60);
+  assert.ok(await p.$('[data-testid=unskip]'));
+  assert.equal(await p.$eval('[data-testid=due-today]', (e) => e.textContent), '0 / 1');
+  await p.click('[data-testid=unskip]'); await p.click('[data-item=p2] [role=checkbox]'); await sleep(60);
+  await p.click('[data-testid=edit-delivery]'); await sleep(60);
+  assert.match(await p.$eval('[data-testid=d-history]', (e) => e.innerText), /✓/);
+  const month = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  await p.select('[data-testid=bill-month]', month); await sleep(60);
+  assert.match(await p.$eval('[data-testid=bill-line]', (e) => e.innerText), /Milk, .*: 1 × 1 × ₹33 = ₹33/);
+  await p.click('[data-testid=bill-send]'); await sleep(60);
+  assert.equal((await p.evaluate(() => window.__opened)).length, 0, 'sent without a preview');
+  assert.match(await p.$eval('[data-testid=bill-preview]', (e) => e.innerText), /Anil Mehta: .*₹33/);
+  await p.click('[data-testid=bill-send]'); await sleep(60);
+  assert.equal((await p.evaluate(() => window.__opened)).length, 1);
+  const before = await owes(p, 'c4');
+  await p.click('[data-testid=bill-add]'); await sleep(120);
+  assert.match(await card(p), /Anil Mehta, 607: Milk, .* = ₹33\. Add it to the khata\?/);
+  assert.equal(await owes(p, 'c4'), before);
+  await clickText(p, '✓ Yes');
+  assert.equal(await owes(p, 'c4'), before + 33);
+  await p.click('[data-testid=bill-add]'); await sleep(120);
+  assert.match(await card(p), /already in the khata/);
+});
+await check('stock: purchases by voice, restocking with its evidence, and nothing ordered without a tap', {}, async (p) => {
+  const DAY = 86400000;
+  await say(p, 'Raju se 10 kg cheeni liye 450 mein');
+  assert.match(await card(p), /Bought from Raju: 10 kg cheeni, ₹450\. Save it\? It goes in no customer's khata/);
+  await clickText(p, '✓ Yes');
+  await p.evaluate((DAY) => {
+    const d = JSON.parse(localStorage.getItem('zubaani:v1'));
+    d.purchases = [...d.purchases, ...[31, 21, 11].map((n) => ({ id: 'pu' + n, at: Date.now() - n * DAY, item: 'Doodh', qty: 20, unit: 'packet', cost: 600, supplierId: 's1', source: 'app' }))];
+    localStorage.setItem('zubaani:v1', JSON.stringify(d));
+  }, DAY);
+  await p.reload({ waitUntil: 'networkidle0' });
+  await say(p, 'kya mangana hai');
+  assert.match(await card(p), /Due now, .*1 in all: Doodh \(20 packet\)/);
+  await p.click('[data-tab=kaam]'); await sleep(80);
+  const text = await p.$eval('[data-testid=stock]', (e) => e.innerText);
+  assert.match(text, /Doodh · 20 packet[\s\S]*Bought 3 times in 20 days, about every 10 days\. Last bought 11 days ago/);
+  assert.match(text, /Cheeni[\s\S]*Bought 1 times so far: suggestions start after 3/);
+  const orders = (await shop(p)).orders.length;
+  await p.click('[data-testid=restock-add]'); await sleep(60);
+  assert.equal((await shop(p)).orders.length, orders + 1);
+  assert.equal(await p.$('[data-testid=restock-add]'), null, 'offered twice');
+  assert.deepEqual((await shop(p)).ledger.filter((e) => e.kind !== 'opening'), [], 'a purchase touched a khata');
+});
+await check('field test numbers: an entry is timed and counted, without names or amounts', { before: catcher }, async (p) => {
+  await say(p, 'Ramesh ke 20 likho'); await say(p, 'Ramesh Verma'); await clickText(p, '✓ Yes');
+  await clickText(p, 'Undo (');
+  await settingsTab(p); await p.click('[data-testid=pilot] summary');
+  const t = await p.$eval('[data-testid=pilot]', (e) => e.innerText);
+  assert.match(t, /Entries saved\s*1/); assert.match(t, /asked again\s*100%/); assert.match(t, /corrected afterwards\s*100%/);
+  await p.click('[data-testid=pilot-export]'); await sleep(300);
+  const [f] = await files(p);
+  assert.doesNotMatch(f.text, /Ramesh|₹|20 likho/);
+});
+await check('the to-do page with stock fits a small phone (320 px) in every language', { mobile: true }, async (p) => {
+  await p.setViewport({ width: 320, height: 640, isMobile: true, hasTouch: true });
+  await say(p, 'Raju se 10 kg cheeni liye 450 mein'); await clickText(p, '✓ Yes');
+  for (const l of Object.keys(LANGS)) {
+    await p.click('[data-tab=settings]'); await p.select('[data-testid=language]', l); await sleep(60);
+    await p.click('[data-tab=kaam]'); await sleep(60);
+    await p.evaluate(() => document.querySelectorAll('[data-testid=stock] details').forEach((d) => { d.open = true; }));
+    const w = await p.evaluate(() => [...document.querySelectorAll('main, main *')].filter((e) => !['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(e.tagName)).map((e) => [Math.ceil(e.getBoundingClientRect().right - innerWidth), e.tagName, e.textContent.slice(0, 40)]).sort((x, y) => y[0] - x[0])[0]);
+    assert.ok(w[0] <= 0, `${l}: ${w}`);
+  }
+});
+
 await check('works offline after the first visit', {}, async (p) => {
   await p.evaluate(() => navigator.serviceWorker.ready); await p.reload({ waitUntil: 'networkidle0' }); await sleep(800);
   await p.setOfflineMode(true);

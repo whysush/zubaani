@@ -2,14 +2,17 @@
 //   utterance → interpret → (clarify)* → read-back → haan / nahi / nahi, 70 → save
 // It never writes data itself; it returns Effects that the store applies.
 // Nothing is saved without an explicit "haan" (or ✓).
-import { Customer, LedgerEntry, OrderItem, Source, Subscription, Task } from './types';
+import { langInfo } from './lang/langs';
+import { Customer, LedgerEntry, OrderItem, Source, Subscription, Task, PaymentMode, ShopData, Purchase } from './types';
 import { Ctx, interpret, interpretOne, Lang, Parsed, shopTokens } from './interpret';
 import { balanceOf, balances, largestEntry, newId, reversedIds } from './ledger';
 import { formatINR, findNumbers, paise } from './numbers';
 import { matchByName, matchCustomer, MatchResult, lookupProduct, normalizeName } from './match';
 import { hasAddress, isFlatCode, parseAccount, tidyFlat } from './account';
 import { narrowByPlace, placeHits, placeText } from './place';
-import { amountText, deliveredOn, deliveryGroups, dueOn, howOften, isActive, itemKey, withAmount as withQty, withDelivered } from './deliveries';
+import { historyOf, upiLink, validUpiId } from './khata';
+import { restockInsights } from './stock';
+import { amountText, deliveredOn, deliveryGroups, dueOn, howOften, isActive, itemKey, withAmount as withQty, withDelivered, skippedOn, withStatus, billFor, monthKey, monthName } from './deliveries';
 import { hasIndic, titleCase, norm, Token, tokenize } from './text';
 import { parseDateRange, parseWhen } from './when';
 import { detectLang } from './lang/front';
@@ -25,6 +28,7 @@ export interface EngineCtx extends Ctx {
   subscriptions: Subscription[];
   locked: boolean;
   lockedBalance: boolean;
+  settings?: Partial<ShopData['settings']>; // the large-amount limit, the UPI ID
 }
 
 export interface Chip { sub?: string; label: string; value: string; kind?: 'yes' | 'no' | 'neutral' }
@@ -43,6 +47,7 @@ export interface Reply {
   openDeliveries?: boolean; // show the repeat deliveries
   openTodos?: boolean;     // show the to-do list
   share?: string;          // customer id to share on WhatsApp
+  shareText?: string;      // other text to share on WhatsApp (a UPI link)
   examples?: string[];
 }
 
@@ -53,12 +58,14 @@ export type Effect =
   | { type: 'pause'; subscriptionId: string; pause: { id: string; from: number; to: number; source: Source; createdAt?: number } }
   | { type: 'todo'; list: OpenItem['list']; id: string; change: Partial<Pick<Task, 'status' | 'dueAt' | 'hasTime' | 'text' | 'notes' | 'urgent'>> }
   | { type: 'subscription'; next: Subscription } // a new or changed repeat delivery
+  | { type: 'purchase'; purchase: Purchase }
+  | { type: 'alias'; customerId: string; alias: string } // a nickname the shopkeeper taught
   | { type: 'clear_done' }
   | { type: 'customer'; customer: Customer }
   | { type: 'learn'; word: string; label: string; price?: number; productId?: string }
   | { type: 'reverse'; target: UndoTarget; source: Source };
 
-export type UndoTarget = { kind: 'ledger' | 'task' | 'order' | 'pause' | 'subscription'; id: string; desc: string };
+export type UndoTarget = { kind: 'ledger' | 'task' | 'order' | 'pause' | 'subscription' | 'purchase'; id: string; desc: string };
 
 interface Draft {
   p: Parsed;
@@ -76,6 +83,8 @@ interface Draft {
   asked?: boolean;         // the item question has been answered
   undo?: UndoTarget;
   subId?: string;          // which of the customer's repeat deliveries
+  confirmedBy?: 'mic' | 'typed' | 'tap'; // the yes that saved it
+  month?: string;          // sub_bill: "2026-11"
 }
 
 type Phase =
@@ -111,9 +120,10 @@ export interface EngineState {
 export const initialEngine = (lang: Lang = 'hi'): EngineState => ({ phase: { k: 'idle' }, queue: [], failures: 0, lang });
 
 export type Input =
-  | { kind: 'text'; text: string; source: Source; alternatives?: string[] }
+  | { kind: 'text'; text: string; source: Source; alternatives?: string[]; via?: 'mic' | 'typed' | 'tap' }
   | { kind: 'audio_error'; error: 'quiet' | 'clipping' | 'noisy' | 'empty' | 'short' | 'unsupported' | 'denied' | 'nomic' | 'hearFailed' }
-  | { kind: 'form'; customerId: string; type: 'add_credit' | 'record_payment'; amount: number; item?: string; source: Source; lang: Lang; todoId?: string }
+  | { kind: 'form'; customerId: string; type: 'add_credit' | 'record_payment'; amount: number; item?: string; mode?: PaymentMode; source: Source; lang: Lang; todoId?: string }
+  | { kind: 'action'; action: 'send_upi' | 'share_statement' | 'sub_bill'; customerId: string; source: Source; lang: Lang; subId?: string; month?: string } // a button on a customer's page
   | { kind: 'todo'; text: string; source: Source; customerId?: string } // typed into the to-do list: whatever it says is a to-do
   | { kind: 'cancel' };
 
@@ -203,9 +213,9 @@ function keepCard(state: EngineState, r: Reply): Reply {
 }
 
 const LIST_TYPES = ['list_tasks', 'complete_task', 'cancel_task', 'move_task', 'edit_task', 'reopen_task', 'all_done', 'clear_done'];
-const needsCustomer = (t: Parsed['type']) => !['list_subs', 'sub_done', 'add_to_order_list', 'add_reminder', 'undo_last', 'open_account', ...LIST_TYPES].includes(t);
+const needsCustomer = (t: Parsed['type']) => !['add_purchase', 'list_restock', 'list_subs', 'sub_done', 'add_to_order_list', 'add_reminder', 'undo_last', 'open_account', ...LIST_TYPES].includes(t);
 const lockedBlocked = (t: Parsed['type'], ctx: EngineCtx) =>
-  ctx.locked && (['list_subs', 'sub_done', 'stop_sub', 'resume_sub', 'share_statement', 'settle_balance', 'undo_last', 'remove_amount', ...LIST_TYPES].includes(t) || (t === 'get_balance' && !ctx.lockedBalance));
+  ctx.locked && (['add_purchase', 'list_restock', 'get_history', 'send_upi', 'add_alias', 'sub_skip', 'sub_bill', 'list_subs', 'sub_done', 'stop_sub', 'resume_sub', 'share_statement', 'settle_balance', 'undo_last', 'remove_amount', ...LIST_TYPES].includes(t) || (t === 'get_balance' && !ctx.lockedBalance));
 
 const PARTICLES = ns('ke ka ki ko ne se mein me hai hain ji wale wala wali rupaye rs nahi nahin no haan na galat naam');
 /** Words of an answer without yes/no, case markers and fillers, as they were said. */
@@ -231,10 +241,16 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
   if (input.kind === 'form') {
     const customer = ctx.customers.find((c) => c.id === input.customerId);
     if (!customer) return done(state, askCustomer(input.lang, ctx));
-    const p: Parsed = { type: input.type, customer: { status: 'resolved', item: customer, score: 1, mention: customer.name }, amount: { value: input.amount }, itemText: input.item || undefined, heard: '' };
+    const p: Parsed = { type: input.type, customer: { status: 'resolved', item: customer, score: 1, mention: customer.name }, amount: { value: input.amount }, itemText: input.item || undefined, mode: input.type === 'record_payment' ? input.mode : undefined, heard: '' };
     return advance({ ...state, lang: input.lang, failures: 0, queue: [] }, { p, lang: input.lang, source: input.source, customer, todoId: input.todoId }, ctx);
   }
 
+  if (input.kind === 'action') {
+    const customer = ctx.customers.find((c) => c.id === input.customerId);
+    if (!customer) return done(state, askCustomer(input.lang, ctx));
+    const p: Parsed = { type: input.action, customer: { status: 'resolved', item: customer, score: 1, mention: customer.name }, amount: {}, heard: '' };
+    return advance({ ...state, lang: input.lang, failures: 0, queue: [] }, { p, lang: input.lang, source: input.source, customer, subId: input.subId, month: input.month }, ctx);
+  }
   if (input.kind === 'todo') return addTodo(state, input.text, input.source, ctx, input.customerId);
 
   const text = input.text.trim();
@@ -282,7 +298,7 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
   switch (ph.k) {
     case 'confirm':
     case 'big': {
-      if (a === 'yes') return onYes(state, ph.k === 'big' ? { ...d, bigChecked: true } : d, ctx);
+      if (a === 'yes') return onYes(state, { ...(ph.k === 'big' ? { ...d, bigChecked: true } : d), confirmedBy: input.via ?? 'typed' }, ctx);
       // "nahi, 70" and "haan 70": the new amount is read back, never saved directly
       const yesAnd = a === 'other' && toks.some((t) => YES.has(t.n));
       // "no, at 5" / "kal nahi, parso": a new date for a to-do or delivery
@@ -606,7 +622,9 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
   const named = p.type === 'sub_done' && p.customer.status !== 'none';
   if ((needsCustomer(p.type) || named) && !d.customer) return resolveCustomer(state, d, ctx);
   const c = d.customer!;
-  const who = c ? label(c, ctx) : '';
+  const said = 'mention' in p.customer ? normalizeName(p.customer.mention.replace(/\b(ji|jee|wale|wala|wali)\b/gi, '')) : '';
+  const byNick = c && said && normalizeName(c.name) !== said && !normalizeName(c.name).split(' ').includes(said) ? c.aliases.find((a) => normalizeName(a) === said && !/^\d/.test(a)) : undefined;
+  const who = c ? label(c, ctx) + (byNick && p.type !== 'add_alias' ? `, “${byNick}”` : '') : '';
   const askItem = (word: string, key: string) =>
     done({ ...state, phase: { k: 'ask_item', d, word } }, reply(lang, 'ask', key, { word }));
 
@@ -674,7 +692,7 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
       }
       const amt = amtText(d.amount!, d.confusable);
       const sp = { amt: amountSpeech(lang, d.amount!, d.confusable) };
-      const shown = itemWithQty(d);
+      const shown = [itemWithQty(d), !credit && p.mode ? msg(lang, MODE_KEY[p.mode]) : ''].filter(Boolean).join(', ');
       return confirmReply(state, d, credit ? 'credit' : 'paid', { who, amt, item: shown ? ` — ${shown}` : '' }, { ...sp, item: shown ? `, ${shown}` : '' });
     }
     case 'settle_balance': {
@@ -691,6 +709,52 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
     }
     case 'share_statement':
       return confirmReply(state, d, 'share', { who: fullName(c, ctx) });
+    case 'add_purchase': {
+      const item = d.item ?? p.item?.label ?? (p.itemText ? titleCase(p.itemText) : undefined);
+      if (!item) return done({ ...state, phase: { k: 'ask_item', d, word: '' } }, reply(lang, 'ask', 'whichItem'));
+      const cost = validAmount(p.amount.value) ? paise(p.amount.value) : undefined;
+      if (cost === undefined && !p.qty) return stop('purchaseNeed', { item: item.toLowerCase() });
+      d = { ...d, item, amount: cost };
+      const what = [p.qty !== undefined ? `${p.qty}${p.unit ? ` ${p.unit}` : ' ×'}` : '', item.toLowerCase()].filter(Boolean).join(' ');
+      const from = (l: Lang) => (p.supplier ? p.supplier.name : msg(l, 'noSupplier'));
+      return confirmReply(state, d, 'purchaseAsk', { from: from(lang), what, cost: cost === undefined ? '' : `, ${formatINR(cost)}` }, { cost: cost === undefined ? '' : `, ${amountSpeech(lang, cost)}` }, { from: from('en') });
+    }
+    case 'list_restock': {
+      const now = ctx.now?.getTime() ?? Date.now();
+      const due = restockInsights(ctx.purchases ?? [], ctx, now).filter((r) => r.due);
+      if (!due.length) return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'restockNone', {}, { openTodos: true }), [], ctx);
+      const list = due.slice(0, 6).map((r) => `${r.label}${r.usualQty ? ` (${r.usualQty}${r.unit ? ` ${r.unit}` : ''})` : ''}`).join(', ');
+      return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'restockList', { n: due.length, list }, { openTodos: true }), [], ctx);
+    }
+    case 'add_alias': {
+      const alias = p.text ?? '';
+      const key = normalizeName(alias);
+      const mine = [c.name, ...c.aliases].some((n) => normalizeName(n) === key);
+      if (mine) return stop('aliasHave', { who: fullName(c, ctx), alias });
+      // a nickname that already names somebody else would make "Golu ke 50" ambiguous for ever
+      const other = ctx.customers.find((o) => o.id !== c.id && [o.name, ...o.aliases].some((n) => normalizeName(n) === key));
+      if (other) return stop('aliasTaken', { alias, who: fullName(other, ctx) }, 'error');
+      return confirmReply(state, d, 'aliasAsk', { alias, who: fullName(c, ctx) });
+    }
+    case 'get_history': {
+      const h = historyOf(ctx.ledger, c.id, p.period ?? null);
+      const when = (l: Lang) => (p.period ? periodText(l, p.period) : msg(l, 'lastEntries', { n: h.entries.length }));
+      const extra = { navigate: !ctx.locked ? c.id : undefined };
+      if (!h.entries.length) return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'historyNone', { who, when: when(lang), amt: formatINR(h.balance) }, extra, { amt: amountSpeech(lang, h.balance) }, { when: when('en') }), [], ctx);
+      const list = (l: Lang) => h.entries.slice(-6).map((e) => `${new Date(e.ts).toLocaleDateString(l === 'hi' || l === 'en' ? 'en-IN' : langInfo(l).bcp47, { day: 'numeric', month: 'short' })} ${e.delta > 0 ? '+' : '−'}${formatINR(Math.abs(e.delta))}${e.item ? ` ${e.item}` : ''}`).join('; ') + (h.entries.length > 6 ? ' …' : '');
+      const sums = { credit: formatINR(h.credit), paid: formatINR(h.paid), amt: formatINR(h.balance), n: h.entries.length };
+      return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'history', { who, when: when(lang), list: list(lang), ...sums }, extra,
+        { list: '', credit: amountSpeech(lang, h.credit), paid: amountSpeech(lang, h.paid), amt: amountSpeech(lang, h.balance) }, { when: when('en'), list: list('en') }), [], ctx);
+    }
+    case 'send_upi': {
+      const upi = ctx.settings?.upiId;
+      if (!upi || !validUpiId(upi)) return stop('upiMissing');
+      const bal = balanceOf(ctx.ledger, c.id);
+      const amount = validAmount(p.amount.value) ? paise(p.amount.value) : bal;
+      if (!validAmount(amount)) return stop('owesNothing', { who: fullName(c, ctx) });
+      d = { ...d, amount };
+      return confirmReply(state, d, 'upiSend', { who: fullName(c, ctx), amt: formatINR(amount) }, { amt: amountSpeech(lang, amount) });
+    }
     case 'add_delivery': {
       const item = d.item ?? p.item?.spoken ?? p.itemText;
       if (!item) return askItem('', 'whichItem');
@@ -795,6 +859,28 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
       const names = targets.map((x) => `${label(ctx.customers.find((y) => y.id === x.customerId)!, ctx)} (${deliveryText(x)})`);
       return confirmReply(state, d, 'subDone', { who: names.slice(0, 8).join(', ') + (names.length > 8 ? ' …' : ''), item: String(targets.length) });
     }
+    case 'sub_skip': {
+      const now = ctx.now?.getTime() ?? Date.now();
+      const r = chooseSub(state, d, ctx, (x) => !skippedOn(x, now));
+      if ('reply' in r) return r;
+      return confirmReply(state, r.d, 'subSkip', { who, item: deliveryText(r.sub) });
+    }
+    case 'sub_bill': {
+      const now = ctx.now ?? new Date();
+      const r = chooseSub(state, d, ctx);
+      if ('reply' in r) return r;
+      // early in a month, "the bill" is last month's
+      const month = r.d.month ?? (p.period ? monthKey(p.period.from) : monthKey(now.getDate() <= 7 ? new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime() : now.getTime()));
+      const bill = billFor(r.sub, month, ctx);
+      const mn = (l: Lang) => monthName(month, l === 'hi' || l === 'en' ? 'en-IN' : langInfo(l).bcp47);
+      if (!bill) return stop('billNoRate', { who, item: r.sub.item.toLowerCase() });
+      if (!bill.days.length) return stop('billNone', { who, item: r.sub.item.toLowerCase(), month: mn(lang) }, 'info');
+      const was = r.sub.billed?.[month];
+      if (was && ctx.ledger.some((e) => e.id === was) && !reversedIds(ctx.ledger).has(was)) return stop('billedAlready', { who, month: mn(lang) });
+      const unit = r.sub.unit ? ` ${r.sub.unit}` : '';
+      const line = (l: Lang) => `${r.sub.item}, ${mn(l)}: ${bill.days.length} × ${bill.qty}${unit} × ${formatINR(bill.rate)}`;
+      return confirmReply(state, { ...r.d, month, amount: bill.amount, item: line('en') }, 'billAsk', { who, line: line(lang), amt: formatINR(bill.amount) }, { amt: amountSpeech(lang, bill.amount) }, { line: line('en') });
+    }
     case 'stop_sub':
     case 'resume_sub': {
       const r = chooseSub(state, d, ctx);
@@ -856,6 +942,14 @@ function chooseSub(state: EngineState, d: Draft, ctx: EngineCtx, fits: (s: Subsc
 const whichSub = (lang: Lang, subs: Subscription[]) =>
   reply(lang, 'ask', 'whichItem', {}, { chips: subs.map((s): Chip => ({ label: deliveryText(s), value: '#' + s.id, sub: howOften('en', s) })) });
 
+const MODE_KEY: Record<PaymentMode, string> = { cash: 'mCash', upi: 'mUpi', card: 'mCard', other: 'mOther' };
+/** "this week", "1–7 Dec": in the shop's language */
+function periodText(l: Lang, p: NonNullable<Parsed['period']>): string {
+  if (p.key === 'days') return msg(l, 'pDays', { n: p.n ?? 0 });
+  if (p.key === 'month') return new Date(p.from).toLocaleDateString(l === 'hi' || l === 'en' ? 'en-IN' : langInfo(l).bcp47, { month: 'long', year: 'numeric' });
+  return msg(l, { today: 'pToday', yesterday: 'pYesterday', thisWeek: 'pThisWeek', lastWeek: 'pLastWeek', thisMonth: 'pThisMonth', lastMonth: 'pLastMonth' }[p.key]);
+}
+
 const orderItems = (d: Draft) => (d.p.items && d.item === (d.p.item?.spoken ?? d.p.itemText) ? d.p.items : [{ item: d.item ?? '', qty: d.p.qty, unit: d.p.unit }]);
 const itemWithQty = (d: Draft) => (d.item && d.p.qty && d.p.qty > 1 ? `${d.p.qty} × ${d.item}` : d.item);
 
@@ -877,7 +971,8 @@ function isBig(d: Draft, ctx: EngineCtx): boolean {
   if (d.amount === undefined || !d.customer) return false;
   if (!['add_credit', 'record_payment', 'remove_amount', 'open_account'].includes(d.p.type)) return false;
   const largest = largestEntry(ctx.ledger, d.customer.id);
-  return d.amount >= 2000 || (largest > 0 && d.amount > 3 * largest);
+  const limit = ctx.settings?.bigAmount && ctx.settings.bigAmount > 0 ? ctx.settings.bigAmount : 2000;
+  return d.amount >= limit || (largest > 0 && d.amount > 3 * largest);
 }
 
 function onYes(state: EngineState, d: Draft, ctx: EngineCtx): Result {
@@ -894,6 +989,12 @@ function onYes(state: EngineState, d: Draft, ctx: EngineCtx): Result {
   }
   const effects = toEffects(d, ctx);
   const isShare = d.p.type === 'share_statement';
+  if (d.p.type === 'send_upi') {
+    const c = d.customer!, s = ctx.settings ?? {};
+    const link = upiLink(s.upiId!, s.shopName ?? '', d.amount!, `${s.shopName ?? 'Zubaani'} khata`);
+    const text = msg(lang, 'upiText', { name: c.callName ?? c.name, amt: formatINR(d.amount!), link });
+    return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'sharing', {}, { shareText: text }), [], ctx);
+  }
   const r = isShare ? reply(lang, 'ok', 'sharing', {}, { share: d.customer!.id })
     : reply(lang, 'ok', 'done', {}, { savedIds: effects.map(effectId).filter((x): x is string => !!x) });
   return next({ ...state, phase: { k: 'idle' } }, r, effects, ctx);
@@ -915,12 +1016,12 @@ function next(state: EngineState, r: Reply, effects: Effect[], ctx: EngineCtx): 
 }
 
 const effectId = (e: Effect): string | undefined =>
-  e.type === 'ledger' ? e.entry.id : e.type === 'task' ? e.task.id : e.type === 'order' ? e.order.id : e.type === 'pause' ? e.pause.id : e.type === 'subscription' ? e.next.change?.id : undefined;
+  e.type === 'ledger' ? e.entry.id : e.type === 'task' ? e.task.id : e.type === 'order' ? e.order.id : e.type === 'pause' ? e.pause.id : e.type === 'subscription' ? e.next.change?.id : e.type === 'purchase' ? e.purchase.id : undefined;
 
 function toEffects(d: Draft, ctx: EngineCtx): Effect[] {
   const p = d.p;
   const now = Date.now();
-  const base = { ts: now, source: d.source, heard: p.heard };
+  const base = { ts: now, source: d.source, heard: p.heard, ...(d.confirmedBy ? { confirmed: { by: d.confirmedBy, at: now } } : {}) };
   const c = d.customer;
   switch (p.type) {
     case 'open_account':
@@ -932,13 +1033,13 @@ function toEffects(d: Draft, ctx: EngineCtx): Effect[] {
       return [{ type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'credit', delta: d.amount!, item: itemWithQty(d), ...base } }];
     case 'record_payment':
       return [
-        { type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'payment', delta: -d.amount!, item: itemWithQty(d), todoId: d.todoId, ...base } },
+        { type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'payment', delta: -d.amount!, item: itemWithQty(d), todoId: d.todoId, mode: p.mode, ...base } },
         ...(d.todoId ? [{ type: 'todo', list: 'task', id: d.todoId, change: { status: 'done' } } as Effect] : []),
       ];
     case 'remove_amount':
       return [{ type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'payment', removed: true, delta: -d.amount!, item: itemWithQty(d), ...base } }];
     case 'settle_balance':
-      return [{ type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'settlement', delta: -d.amount!, ...base } }];
+      return [{ type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'settlement', delta: -d.amount!, mode: p.mode, ...base } }];
     case 'add_delivery':
       return [{ type: 'task', task: { id: newId('t'), kind: 'delivery', text: itemWithQty(d) ?? '', item: itemWithQty(d), customerId: c!.id, dueAt: p.when?.at ?? endOfToday(), hasTime: !!p.when?.hasTime, ...recurOf(p), createdAt: now, status: 'open', source: d.source, heard: p.heard } }];
     case 'add_reminder':
@@ -958,10 +1059,27 @@ function toEffects(d: Draft, ctx: EngineCtx): Effect[] {
       return (p.targets ?? []).slice(0, 1).map((t): Effect => ({ type: 'todo', list: t.list, id: t.id, change: { status: p.type === 'complete_task' ? 'done' : 'cancelled' } }));
     case 'move_task':
       return (p.targets ?? []).slice(0, 1).map((t): Effect => ({ type: 'todo', list: t.list, id: t.id, change: { dueAt: p.when!.at, hasTime: p.when!.hasTime } }));
+    case 'add_purchase':
+      return [{ type: 'purchase', purchase: { id: newId('pu'), at: now, item: d.item!, qty: p.qty, unit: p.qty ? p.unit : undefined, cost: d.amount, supplierId: p.supplier?.id, source: d.source, heard: p.heard } }];
+    case 'add_alias':
+      return [{ type: 'alias', customerId: c!.id, alias: p.text! }];
     case 'add_sub':
       return [{ type: 'subscription', next: newSub(d, ctx) }];
     case 'sub_done':
       return subsDone(d, ctx).map((s): Effect => ({ type: 'subscription', next: changedSub(s, withDelivered(s, ctx.now?.getTime() ?? now)) }));
+    case 'sub_skip': {
+      const sub = ctx.subscriptions.find((s) => s.id === d.subId);
+      return sub ? [{ type: 'subscription', next: changedSub(sub, withStatus(sub, ctx.now?.getTime() ?? now, 'skipped')) }] : [];
+    }
+    case 'sub_bill': {
+      const sub = ctx.subscriptions.find((s) => s.id === d.subId);
+      if (!sub || !d.month || d.amount === undefined) return [];
+      const id = newId('e');
+      return [
+        { type: 'ledger', entry: { id, customerId: c!.id, kind: 'credit', delta: d.amount, item: d.item, ...base } },
+        { type: 'subscription', next: { ...sub, billed: { ...sub.billed, [d.month]: id }, change: undefined } },
+      ];
+    }
     case 'stop_sub':
     case 'resume_sub': {
       const sub = ctx.subscriptions.find((s) => s.id === d.subId);
@@ -994,6 +1112,8 @@ export function lastUndoable(ctx: EngineCtx, lang: Lang = 'hi'): UndoTarget | nu
   }
   const t = [...ctx.tasks].reverse().find((x) => x.status === 'open');
   if (t) cands.push({ ts: t.createdAt, t: { kind: 'task', id: t.id, desc: t.text } });
+  const pu = [...(ctx.purchases ?? [])].reverse().find((x) => !x.cancelled);
+  if (pu) cands.push({ ts: pu.at, t: { kind: 'purchase', id: pu.id, desc: `${msg(lang, 'purchases')}: ${pu.item}` } });
   const o = [...ctx.orders].reverse().find((x) => x.status === 'open');
   if (o) cands.push({ ts: o.createdAt, t: { kind: 'order', id: o.id, desc: `${msg(lang, 'orders')}: ${o.item}` } });
   for (const s of ctx.subscriptions) {

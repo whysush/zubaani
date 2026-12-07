@@ -3,7 +3,10 @@
 Kirana credit has always run on *zubaani hisaab*: accounts kept by word of mouth. Zubaani keeps that habit and turns it
 into a reliable record. The shopkeeper says one sentence, checks it on the screen, says "haan", and it is saved.
 
-**Live app:** https://whysush.github.io/zubaani/
+**Live app:** https://whysush.github.io/zubaani/ · **Version 2.0.0** (finale build)
+
+**Docs:** [Audit against the backlog](docs/AUDIT.md) · [Architecture](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) ·
+[Evaluation](docs/EVALUATION.md) · [Field test plan](docs/FIELD_TEST.md)
 
 > "Ramesh ke khaate mein Maaza ke 20 rupaye add kar do"
 > → **Which Ramesh?** → *Ramesh Verma*
@@ -82,6 +85,13 @@ For development, use `npm run dev`.
 | "Anil ko roz 2 litre doodh dena hai" | Starts a repeat delivery |
 | "Paani ka can kisko dena hai" | Lists who gets water cans, and how often |
 | "Kal subah 9 baje supplier ko call karna" | Adds a to-do |
+| "Ramesh Verma ne UPI se 200 diye" | Records a payment, and that it came by UPI |
+| "Ramesh Verma ki is hafte ki entries", "… ne pichle mahine kitna liya" | Lists that period's entries, with totals |
+| "Ramesh Verma ko UPI link bhejo" | After a yes, sends a UPI payment link for what they owe; the khata does not change |
+| "Pappu ko Golu bhi kehte hain" | Remembers a nickname, after a yes; "Golu ke 50 likho" then finds Pappu |
+| "Anil ko aaj doodh nahi diya", "Anil ka doodh ka bill banao" | Marks today skipped; makes the month's bill from the days delivered |
+| "Raju se 20 packet doodh liye 600 mein" | Records stock bought, outside every customer's khata |
+| "Kya mangana hai" | Lists items due for restocking, going by past purchases |
 
 - **Nothing is saved without a clear yes** to a card showing the name and the exact amount. The exception is text typed
   into the to-do box, which saves straight away and never touches money.
@@ -90,7 +100,14 @@ For development, use `npm run dev`.
 - **Deliveries never change what a customer owes.** They are grouped by item, with a tick for each one delivered today.
 - **A locked phone can only add.** By default it never shows balances. The website shows this as a lock-screen demo.
 - **Data stays in the browser.** There is no account or sync, and clearing the browser's data deletes the book. Use
-  **Settings → Back up**.
+  **Settings → Back up**, optionally with a password.
+- **Settings → App PIN** protects backups, exports, restoring, erasing and payment settings, with an optional
+  fingerprint and a lock when the app opens. **Settings → Activity** logs exports, shares, backups and settings changes.
+  The PIN does not encrypt the book in the browser: see [Privacy](docs/PRIVACY.md).
+- **Exports:** a spreadsheet (CSV) and a printable statement (save as PDF), for any customer and dates; their totals are
+  the same as the app's.
+- **Stock:** the To-do page shows purchases, suppliers, and when items usually run out, with the evidence; nothing is
+  ordered without a tap. Suggestions need at least three purchases of an item.
 
 **Languages:** Hindi and Hinglish, English, Bengali, Marathi, Telugu, Tamil, Gujarati, Urdu, Kannada, Odia, Malayalam and
 Punjabi. The app is in English, with the chosen language in brackets.
@@ -109,7 +126,7 @@ Punjabi. The app is in English, with the chosen language in brackets.
 - **Replies are read aloud** by a good voice on the device, or by an optional natural voice (Hindi and English, 398 MB).
   Otherwise a chime plays. Robotic voices are never used.
 
-**Accuracy.** On 25 clear recordings in each language, 16.5% of Hindi words and 3.4% of Indian English words were wrong.
+**Accuracy** (details in [Evaluation](docs/EVALUATION.md)). On 25 clear recordings in each language, 16.5% of Hindi words and 3.4% of Indian English words were wrong.
 The right language was chosen for all 50. On 15 clear recordings in each of the other languages, 17% to 29% of words were
 wrong, and 41% in Malayalam. Real shops, noise and real phones have not been tested, so **always check the name and the
 amount before saying yes**. Native speakers have not yet checked the 10 languages other than Hindi and English.
@@ -128,14 +145,15 @@ the amount and the direction. The engine is a pure state machine that returns ef
 Built with React, TypeScript, Vite and Tailwind CSS. The speech models run on ONNX Runtime Web, in a Web Worker.
 
 ```
-src/core/        understanding sentences, numbers, names, dates, the engine and the ledger
+src/core/        understanding sentences, numbers, names, dates, the engine, the ledger, khata, deliveries, stock
 src/core/lang/   languages, vocabulary, number words and messages
 src/voice/       microphone, speech models and voices
 src/ui/          screens
 server/          small Node server with no dependencies (serves the app; optional Wispr Flow API)
 public/          icon, manifest, service worker and licences
 tests/           unit tests; browser tests in tests/e2e/ (with short computer-made audio clips)
-scripts/         speed benchmark, and the generator for number words
+scripts/         speed benchmark, evaluation, and the generator for number words
+docs/            audit, architecture, privacy, evaluation, field test plan
 ```
 
 ## Tests
@@ -146,6 +164,7 @@ npm test                  # unit tests, including 24,000 random conversations
 npm run test:e2e          # the whole app in Chrome
 npm run test:mic          # Chrome's real microphone code and the real models (about 205 MB)
 npm run test:voice        # voice in Chrome and Firefox (downloads the models in each)
+npm run evaluate          # labelled sentences: intent, amount, customer, wrong entries (see docs/EVALUATION.md)
 npm run bench             # speed
 ```
 

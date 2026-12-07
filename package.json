@@ -1,7 +1,7 @@
 {
   "name": "zubaani",
   "private": true,
-  "version": "1.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "test:mic": "node tests/e2e/mic.mjs",
     "test:voice": "node tests/e2e/voice.mjs",
     "bench": "tsx scripts/bench.ts",
+    "evaluate": "tsx scripts/evaluate.ts",
     "build:pages": "BASE_PATH=/zubaani/ vite build --outDir dist-pages"
   },
   "dependencies": {

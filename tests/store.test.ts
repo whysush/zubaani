@@ -35,7 +35,11 @@ test('backup and restore give back the same book; bad files change nothing', () 
   }
   assert.equal(store.get().customers.length, 0);
   assert.equal(store.importJson(json), true);
-  assert.equal(store.exportJson(), json);
+  // the same book, plus one line in the activity log saying that it was restored
+  const back = JSON.parse(store.exportJson()), before = JSON.parse(json);
+  assert.equal(back.audit.at(-1).action, 'restore');
+  back.audit.pop();
+  assert.deepEqual(back, before);
 });
 test('data saved by the first version still opens, with new settings filled in', () => {
   const old = JSON.parse(JSON.stringify(seedData()));

@@ -6,6 +6,7 @@ import { Book, CustomerDetail, KhataTab, ReviewTab, SettingsTab } from './ui/Tab
 import { Icon, IconName } from './ui/kit';
 import { TryThese } from './ui/TryThese';
 import { VoiceSetup } from './ui/Voice';
+import { LockGate, PinDialog } from './ui/Shop';
 import { store, useShop } from './store';
 import { T, useT } from './useT';
 import { native } from './voice/native';
@@ -66,6 +67,7 @@ export default function App({ initial = 'app' }: { initial?: Surface }) {
   if (phone) {
     return (
       <AssistantContext.Provider value={assistant}>
+      <PinDialog />
         {initial === 'app'
           ? <div className="safe-area flex h-[100dvh] flex-col bg-canvas">{app}</div>
           : <TalkOnly source={source} />}
@@ -74,6 +76,7 @@ export default function App({ initial = 'app' }: { initial?: Surface }) {
   }
   return (
     <AssistantContext.Provider value={assistant}>
+      <PinDialog />
       <div className="flex min-h-screen flex-wrap items-start justify-center gap-8 bg-[#efefed] p-4 lg:p-8">
         <div className="flex flex-col items-center gap-3">
           <div className="flex rounded-full border border-line bg-white p-1">
@@ -146,7 +149,7 @@ function ZubaaniApp({ book, setBook, tab, setTab, customer, setCustomer, framed 
         <div className="text-xl font-bold">Zubaani</div>
         <div className="text-sm text-muted"><T k="tagline" /></div>
       </header>
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 overflow-y-auto"><LockGate>
         {customer ? <CustomerDetail id={customer} back={() => setCustomer(null)} /> : (
           <>
             {tab === 'khata' && <KhataTab open={setCustomer} book={book} setBook={setBook} />}
@@ -156,7 +159,7 @@ function ZubaaniApp({ book, setBook, tab, setTab, customer, setCustomer, framed 
             {tab === 'settings' && !framed && <div className="px-4 pb-5"><TryThese source="app" /></div>}
           </>
         )}
-      </main>
+      </LockGate></main>
       <div className="max-h-[65%] shrink-0 overflow-y-auto border-t border-line bg-canvas shadow-sheet">
         <AssistantCard source="app" />
         <LevelMeter />

@@ -3,7 +3,7 @@ import { useAssistantCtx } from '../useAssistant';
 import { useShop } from '../store';
 import { T, useT } from '../useT';
 import { msg } from '../core/lang/messages';
-import { Source } from '../core/types';
+import { PaymentMode, Source } from '../core/types';
 import { Chip } from '../core/engine';
 import { langInfo } from '../core/lang/langs';
 import { speechSupported } from '../voice/mic';
@@ -193,7 +193,7 @@ export function AssistantCard({ source }: { source: Source }) {
   const others = r?.chips?.filter((c) => !c.kind || c.kind === 'neutral') ?? [];
   const listenLeft = Math.max(0, a.listenWindowUntil - now);
 
-  const choose = (c: Chip) => a.send(c.value, source);
+  const choose = (c: Chip) => a.send(c.value, source, undefined, 'tap');
 
   return (
     <div className="card relative mx-3 mt-3 overflow-hidden p-4 ps-5">
@@ -256,6 +256,7 @@ export function EntryForm({ customerId, kind, source, done }: { customerId: stri
   const { t, lang } = useT();
   const [amount, setAmount] = useState('');
   const [item, setItem] = useState('');
+  const [mode, setMode] = useState<PaymentMode | ''>('');
   return (
     <form
       className="space-y-3"
@@ -263,7 +264,7 @@ export function EntryForm({ customerId, kind, source, done }: { customerId: stri
         e.preventDefault();
         if (!customerId || !(Number(amount) > 0)) return;
         // the chosen customer is passed on as it is, so two people with one name are never mixed up
-        a.raw({ kind: 'form', customerId, type: kind, amount: Number(amount), item: item.trim(), source, lang });
+        a.raw({ kind: 'form', customerId, type: kind, amount: Number(amount), item: item.trim(), mode: mode || undefined, source, lang });
         done?.();
       }}
     >
@@ -274,6 +275,14 @@ export function EntryForm({ customerId, kind, source, done }: { customerId: stri
       <Field label={t('reason')}>{(id) => (
         <input id={id} data-testid="reason" value={item} maxLength={80} dir="auto" autoComplete="off" onChange={(e) => setItem(e.target.value)} className="field" />
       )}</Field>
+      {kind === 'record_payment' && (
+        <div role="radiogroup" aria-label={t('payMode')} className="grid grid-cols-3 gap-1">
+          {(['cash', 'upi', 'card'] as const).map((m) => (
+            <button type="button" key={m} role="radio" aria-checked={mode === m} data-mode={m} onClick={() => setMode(mode === m ? '' : m)}
+              className={`min-h-[44px] rounded-lg border text-sm font-medium ${mode === m ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>{t({ cash: 'mCash', upi: 'mUpi', card: 'mCard' }[m])}</button>
+          ))}
+        </div>
+      )}
       <button disabled={!(Number(amount) > 0)} className="btn-main w-full">{t('go')}</button>
     </form>
   );

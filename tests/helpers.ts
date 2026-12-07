@@ -15,6 +15,8 @@ export function makeCtx(preferred: Lang = 'hi', locked = false): TestCtx {
       if (e.type === 'todo' && e.list === 'task') ctx.tasks = ctx.tasks.map((t) => (t.id === e.id ? { ...t, ...e.change } : t));
       if (e.type === 'todo' && e.list === 'order') ctx.orders = ctx.orders.map((o) => (o.id === e.id ? { ...o, status: e.change.status ?? o.status } : o));
       if (e.type === 'subscription') ctx.subscriptions = [...ctx.subscriptions.filter((s) => s.id !== e.next.id), e.next];
+      if (e.type === 'purchase') ctx.purchases = [...(ctx.purchases ?? []), e.purchase];
+      if (e.type === 'alias') ctx.customers = ctx.customers.map((c) => (c.id === e.customerId ? { ...c, aliases: [...c.aliases, e.alias] } : c));
       if (e.type === 'pause') ctx.subscriptions = ctx.subscriptions.map((s) => (s.id === e.subscriptionId ? { ...s, pauses: [...s.pauses, e.pause] } : s));
     }
   };
