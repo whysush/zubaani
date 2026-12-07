@@ -26,6 +26,16 @@ export function statementText(d: ShopData, customerId: string, lang: Lang = d.se
   ].join('\n');
 }
 
-export function openWhatsApp(text: string) {
-  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+/** A WhatsApp number from what was typed: 10 digits get India's code. Null if it is not a phone number. */
+export function waNumber(phone?: string): string | null {
+  const d = (phone ?? '').replace(/[^\d]/g, '').replace(/^0+/, '');
+  if (/^[6-9]\d{9}$/.test(d)) return `91${d}`;
+  if (/^91[6-9]\d{9}$/.test(d) || (/^\d{11,15}$/.test(d) && !d.startsWith('91'))) return d;
+  return null;
+}
+
+/** Opens WhatsApp with the text: in the customer's chat if their number is known, else to choose a contact. */
+export function openWhatsApp(text: string, phone?: string) {
+  const to = waNumber(phone);
+  window.open(`https://wa.me/${to ?? ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 }

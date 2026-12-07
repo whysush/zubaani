@@ -11,6 +11,7 @@ export interface Customer {
   landmark?: string;    // "Shiv Mandir"
   aliases: string[];    // nicknames the shop uses: "Verma ji", "607 wale"
   callName?: string;    // how read-backs address them ("Sharma ji")
+  phone?: string;       // for WhatsApp: 10 digits, or with the country code
   createdAt: number;
 }
 
@@ -143,7 +144,7 @@ export interface Purchase {
 
 /** Things done with the book that are not entries in it: exports, shares, backups, settings. */
 export interface AuditEvent { id: string; at: number; action: AuditAction; detail?: string; source: Source }
-export type AuditAction = 'export_csv' | 'export_pdf' | 'backup' | 'restore' | 'share_statement' | 'share_upi' | 'share_bill'
+export type AuditAction = 'export_csv' | 'export_pdf' | 'backup' | 'restore' | 'share_statement' | 'share_upi' | 'share_bill' | 'share_reminder'
   | 'settings' | 'pin_set' | 'pin_removed' | 'pin_failed' | 'fingerprint_added' | 'start_empty' | 'demo_reset' | 'alias' | 'learned_removed'
 
 export interface ShopData {

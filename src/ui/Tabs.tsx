@@ -6,6 +6,8 @@ import { placeText } from '../core/place';
 import { matchesSearch, searchText } from '../core/search';
 import { EntryForm, EntryKindChoice, KindSwitch } from './Assistant';
 import { DeliveriesView } from './Deliveries';
+import { CollectView, TodayLine, UpiSheet } from './Collect';
+import { waNumber } from '../statement';
 import { PilotCard, ActivityCard, DataCard, ExportCard, LockCard, Printable, PrintJob, ShopSettings } from './Shop';
 import { askPin, isSealed, openBackup, sealBackup } from '../security';
 import { useAssistantCtx } from '../useAssistant';
@@ -28,22 +30,22 @@ const MAX_ROWS = 200; // more than this is found faster by searching
 
 const owedColor = (b: number) => (b > 0 ? 'text-red-700' : 'text-muted');
 
-export type Book = 'customers' | 'deliveries';
+export type Book = 'customers' | 'deliveries' | 'collect';
 /** The accounts page: the customers, or who gets which repeat delivery. */
 export function KhataTab({ open, book, setBook }: { open: (id: string) => void; book: Book; setBook: (b: Book) => void }) {
   return (
     <div className="space-y-4 p-4">
-      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-white p-1">
-        {(['customers', 'deliveries'] as const).map((b) => (
+      <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-white p-1">
+        {(['customers', 'deliveries', 'collect'] as const).map((b) => (
           <button key={b} role="tab" data-book={b} aria-selected={book === b} onClick={() => setBook(b)} className={`min-h-[44px] rounded-lg px-2 text-sm font-semibold leading-tight ${book === b ? 'bg-ink text-white' : 'text-muted'}`}><T k={b} below soft="text-xs opacity-80" /></button>
         ))}
       </div>
-      {book === 'customers' ? <Customers open={open} /> : <DeliveriesView open={open} />}
+      {book === 'customers' ? <Customers open={open} onCollect={() => setBook('collect')} /> : book === 'deliveries' ? <DeliveriesView open={open} /> : <CollectView open={open} />}
     </div>
   );
 }
 
-function Customers({ open }: { open: (id: string) => void }) {
+function Customers({ open, onCollect }: { open: (id: string) => void; onCollect: () => void }) {
   const shop = useShop();
   const { t } = useT();
   const [adding, setAdding] = useState(false);
@@ -63,6 +65,7 @@ function Customers({ open }: { open: (id: string) => void }) {
       <div className="rounded-2xl bg-brand-700 px-5 py-4 text-white">
         <div className="text-sm text-white/80"><span><T k="total" /></span></div>
         <div className="text-3xl font-bold tabular-nums">{formatINR(total)}</div>
+        <TodayLine onCollect={onCollect} />
       </div>
       <div className="relative">
         <Icon name="search" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -132,8 +135,9 @@ const ADDRESS = [['flat', 'flatNo'], ['building', 'building'], ['place', 'area']
 function CustomerForm({ customer, done }: { customer?: Customer; done: () => void }) {
   const { t } = useT();
   const shop = useShop();
-  const [v, setV] = useState({ name: customer?.name ?? '', flat: customer?.flat ?? '', building: customer?.building ?? '', place: customer?.place ?? '', landmark: customer?.landmark ?? '' });
-  const clean = { name: v.name.trim(), flat: v.flat.trim().toUpperCase() || undefined, building: v.building.trim() || undefined, place: v.place.trim() || undefined, landmark: v.landmark.trim() || undefined };
+  const [v, setV] = useState({ name: customer?.name ?? '', flat: customer?.flat ?? '', building: customer?.building ?? '', place: customer?.place ?? '', landmark: customer?.landmark ?? '', phone: customer?.phone ?? '' });
+  const clean = { name: v.name.trim(), flat: v.flat.trim().toUpperCase() || undefined, building: v.building.trim() || undefined, place: v.place.trim() || undefined, landmark: v.landmark.trim() || undefined, phone: v.phone.trim() || undefined };
+  const phoneOk = !clean.phone || !!waNumber(clean.phone);
   // two people who look exactly the same could never be told apart when charging one of them
   const same = !!clean.name && shop.customers.some((c) => c.id !== customer?.id &&
     normalizeName(c.name) === normalizeName(clean.name) && placeText(c).toLowerCase() === placeText({ ...c, ...clean }).toLowerCase());
@@ -142,7 +146,7 @@ function CustomerForm({ customer, done }: { customer?: Customer; done: () => voi
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!clean.name || same) return;
+        if (!clean.name || same || !phoneOk) return;
         if (customer) store.editCustomer(customer.id, clean);
         else store.addCustomer({ id: newId('c'), ...clean, aliases: [], createdAt: Date.now() });
         done();
@@ -156,11 +160,14 @@ function CustomerForm({ customer, done }: { customer?: Customer; done: () => voi
           <input id={id} data-testid={`c-${k}`} value={v[k]} maxLength={k === 'flat' ? 10 : 60} dir="auto" autoComplete="off" onChange={(e) => setV({ ...v, [k]: e.target.value })} className="field" />
         )}</Field>
       ))}
+      <Field label={<T k="phone" />} error={!phoneOk}>{(id) => (
+        <input id={id} data-testid="c-phone" type="tel" inputMode="tel" autoComplete="off" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} className="field" />
+      )}</Field>
       {same && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{t('samePerson')}</div>}
       {customer && <Nicknames id={customer.id} />}
       <div className="grid grid-cols-2 gap-2 pt-1">
         <button type="button" onClick={done} className="btn-line"><span><T k="close" /></span></button>
-        <button disabled={!clean.name || same} className="btn-main"><span><T k="save" /></span></button>
+        <button disabled={!clean.name || same || !phoneOk} className="btn-main"><span><T k="save" /></span></button>
       </div>
     </form>
   );
@@ -172,6 +179,7 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
   const a = useAssistantCtx();
   const [editing, setEditing] = useState(false);
   const [kind, setKind] = useState<EntryKindChoice | null>(null);
+  const [upiOpen, setUpiOpen] = useState(false);
   const gone = useMemo(() => reversedIds(shop.ledger), [shop.ledger]);
   const c = shop.customers.find((x) => x.id === id);
   if (!c) return null;
@@ -182,9 +190,16 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
   return (
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between">
-        <button onClick={back} className="btn -ms-3 px-3 text-brand-700"><Icon name="back" className="rtl:-scale-x-100" /> <span><T k="tabKhata" /></span></button>
-        {!editing && <button data-testid="edit" onClick={() => setEditing(true)} className="btn -me-3 px-3 text-brand-700"><Icon name="edit" size={18} /> <span><T k="edit" /></span></button>}
+        <button onClick={back} aria-label={t('tabKhata')} title={t('tabKhata')} className="grid h-11 w-11 shrink-0 -ms-2 place-items-center text-brand-700"><Icon name="back" className="rtl:-scale-x-100" /></button>
+        {!editing && (
+          <div className="-me-2 flex items-center gap-1">
+            <button data-testid="top-whatsapp" onClick={() => a.raw({ kind: 'action', action: 'share_statement', customerId: id, source: 'app', lang })} aria-label={t('sendStatement')} title={t('sendStatement')} className="btn min-h-[44px] gap-1 rounded-full border border-line bg-white px-3 text-sm"><Icon name="chat" size={18} /><span>WhatsApp</span></button>
+            <button data-testid="top-upi" onClick={() => setUpiOpen(true)} aria-label={t('payUpi')} title={t('payUpi')} className="btn min-h-[44px] gap-1 rounded-full border border-line bg-white px-3 text-sm"><Icon name="qr" size={18} /><span>UPI</span></button>
+            <button data-testid="edit" onClick={() => setEditing(true)} aria-label={t('edit')} title={t('edit')} className="grid h-11 w-11 place-items-center text-brand-700"><Icon name="edit" size={18} /></button>
+          </div>
+        )}
       </div>
+      {upiOpen && <UpiSheet customerId={id} close={() => setUpiOpen(false)} />}
       {editing ? (
         <div className="card p-4"><CustomerForm customer={c} done={() => setEditing(false)} /></div>
       ) : (
@@ -204,10 +219,6 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button data-testid="add-credit" onClick={() => setKind('add_credit')} className="btn-soft"><span><T k="kCredit" below /></span></button>
             <button data-testid="add-payment" onClick={() => setKind('record_payment')} className="btn-main"><span><T k="kPayment" below /></span></button>
-          </div>
-          <div className="mt-1 grid grid-cols-2 gap-1">
-            <button data-testid="send-statement" onClick={() => a.raw({ kind: 'action', action: 'share_statement', customerId: id, source: 'app', lang })} className="btn text-brand-700"><Icon name="share" size={18} /> <span><T k="sendStatement" below /></span></button>
-            <button data-testid="send-upi" onClick={() => a.raw({ kind: 'action', action: 'send_upi', customerId: id, source: 'app', lang })} className="btn text-brand-700"><span><T k="upiBtn" below /></span></button>
           </div>
         </div>
       )}

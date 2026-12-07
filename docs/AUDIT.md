@@ -3,8 +3,8 @@
 App 2.0.0, checked on 7 December 2026. One row per capability in the backlog. A capability is **Verified** only when an
 automated test exercises it; **Built** means it exists but its test is partial; **Not built** is remaining work.
 
-Test commands: `npm test` (unit, 882 tests including 24,000 random conversations), `npm run test:e2e` (the app in real
-Chrome, 77 checks), `npm run test:voice` and `npm run test:mic` (speech, in Chrome and Firefox), `npm run evaluate`
+Test commands: `npm test` (unit, 890 tests including 24,000 random conversations), `npm run test:e2e` (the app in real
+Chrome, 82 checks), `npm run test:voice` and `npm run test:mic` (speech, in Chrome and Firefox), `npm run evaluate`
 (labelled sentences, see [EVALUATION.md](EVALUATION.md)).
 
 ## 1. Android voice access — not rebuilt for Round 3
@@ -42,6 +42,10 @@ Chrome, 77 checks), `npm run test:voice` and `npm run test:mic` (speech, in Chro
 | Statements: WhatsApp, and printable (save as PDF) | Verified | `statement.ts`, `Printable` in `src/ui/Shop.tsx` | `browser.mjs` (printed text matches the balance) | PDF via the browser's "Save as PDF" |
 | Spreadsheet export with date range and customer filter, totals that reconcile | Verified | `ledgerCsv` | `khata.test.ts`, `browser.mjs` | |
 | UPI payment link for the exact amount, after a yes, never changing the khata | Verified | `send_upi`, `upiLink` | `khata.test.ts`, `browser.mjs` | payment status is not checked (no payment API) |
+| UPI QR code at the counter and on printed statements | Verified | `src/qr.ts`, `UpiSheet` in `src/ui/Collect.tsx` | `collect.test.ts` (decoded back to the exact link), `browser.mjs` | |
+| Day summary: credit given, money in by mode, still owed | Verified | `daySummary` in `src/core/collect.ts`; Today line | `collect.test.ts`, `browser.mjs` | |
+| Who owes and for how long (oldest unpaid credit) | Verified | `owingSince`, `collectionList`, `CollectView` | `collect.test.ts`, `browser.mjs` | |
+| Reminders on WhatsApp after one preview, to the customer's number | Verified | `CollectView`, `waNumber` | `browser.mjs` | one tap per reminder: browsers open one chat per tap |
 
 ## 4. Deliveries and subscriptions
 

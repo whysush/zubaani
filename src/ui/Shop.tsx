@@ -9,6 +9,8 @@ import { formatINR } from '../core/numbers';
 import { placeText } from '../core/place';
 import { addFingerprint, answer, askPin, checkFingerprint, fingerprintPossible, makeLock, pinMatches, setLockSource, useAsk, validPin } from '../security';
 import { Field, Icon } from './kit';
+import { makeQr } from '../qr';
+import { upiLink } from '../core/khata';
 import { pilotSummary, resetPilot } from '../pilot';
 
 setLockSource(() => store.get().settings.lock);
@@ -105,6 +107,7 @@ export function Printable({ job, done }: { job: PrintJob; done: () => void }) {
     const t = setTimeout(() => window.print(), 50);
     return () => { clearTimeout(t); window.removeEventListener('afterprint', after); };
   }, [done]);
+  const upi = shop.settings.upiId && validUpiId(shop.settings.upiId) ? shop.settings.upiId : null;
   const people = shop.customers.filter((c) => (job.customerId ? c.id === job.customerId : shop.ledger.some((e) => e.customerId === c.id)));
   const day = (ts: number) => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   const span = [job.from && day(job.from), job.to && day(job.to)].filter(Boolean).join(' – ');
@@ -123,6 +126,7 @@ export function Printable({ job, done }: { job: PrintJob; done: () => void }) {
           </tbody>
           <tfoot><tr><td colSpan={3}>{job.to !== undefined ? `Balance on ${day(job.to)}` : 'Balance now'}</td><td className="num">{formatINR(s.closing)}</td></tr></tfoot>
         </table>
+        {upi && s.closing > 0 && job.to === undefined && <PayQr link={upiLink(upi, shop.settings.shopName ?? '', s.closing, `${shop.settings.shopName ?? 'Zubaani'} khata`)} amount={s.closing} />}
       </section>
     );
   });
@@ -134,6 +138,17 @@ export function Printable({ job, done }: { job: PrintJob; done: () => void }) {
       <p className="print-note">Reversed entries are left out; balances are the same as in the app.</p>
     </div>,
     document.body,
+  );
+}
+
+/** "Scan to pay ₹X" on a printed statement. */
+function PayQr({ link, amount }: { link: string; amount: number }) {
+  const q = makeQr(link);
+  return (
+    <div className="print-qr" data-testid="print-qr">
+      <svg viewBox={`0 0 ${q.size} ${q.size}`} width="110" height="110" shapeRendering="crispEdges"><path d={q.path} fill="#000" /></svg>
+      <span>Scan with any UPI app to pay {formatINR(amount)}</span>
+    </div>
   );
 }
 
@@ -310,7 +325,7 @@ export function PilotCard() {
 
 const ACTION_EN: Record<string, string> = {
   export_csv: 'Exported a spreadsheet', export_pdf: 'Printed a statement', backup: 'Took a backup', restore: 'Restored a backup',
-  share_statement: 'Sent a statement', share_upi: 'Sent a UPI link', share_bill: 'Sent a bill', settings: 'Changed settings', pin_set: 'Set the PIN',
+  share_statement: 'Sent a statement', share_reminder: 'Sent a reminder', share_upi: 'Sent a UPI link', share_bill: 'Sent a bill', settings: 'Changed settings', pin_set: 'Set the PIN',
   pin_removed: 'Removed the PIN', pin_failed: 'Wrong PIN', fingerprint_added: 'Added a fingerprint', start_empty: 'Started an empty book',
   demo_reset: 'Loaded the demo data', alias: 'Nickname', learned_removed: 'Forgot a learned word',
 };

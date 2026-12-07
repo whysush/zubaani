@@ -92,6 +92,8 @@ For development, use `npm run dev`.
 | "Anil ko aaj doodh nahi diya", "Anil ka doodh ka bill banao" | Marks today skipped; makes the month's bill from the days delivered |
 | "Raju se 20 packet doodh liye 600 mein" | Records stock bought, outside every customer's khata |
 | "Kya mangana hai" | Lists items due for restocking, going by past purchases |
+| "Aaj ka hisaab", "kal ka hisaab" | The day: credit given, money in by cash and UPI, what is still owed, deliveries, restocking and to-dos |
+| "Vasooli list", "kisse kitna lena hai" | Who owes, and for how long; opens the Collect page |
 
 - **Nothing is saved without a clear yes** to a card showing the name and the exact amount. The exception is text typed
   into the to-do box, which saves straight away and never touches money.
@@ -106,6 +108,11 @@ For development, use `npm run dev`.
   The PIN does not encrypt the book in the browser: see [Privacy](docs/PRIVACY.md).
 - **Exports:** a spreadsheet (CSV) and a printable statement (save as PDF), for any customer and dates; their totals are
   the same as the app's.
+- **Collect** (on the Accounts page): everybody who owes, the longest owed first, with WhatsApp reminders after one
+  preview. A browser opens one chat per tap, so each reminder is one tap; with a customer's phone number it opens their
+  own chat. The Accounts page also shows today's credit and money in.
+- **WhatsApp and UPI buttons at the top of every customer's page.** UPI shows a QR code the customer can scan at the
+  counter (and printed statements carry one); neither changes the khata until the payment is recorded.
 - **Stock:** the To-do page shows purchases, suppliers, and when items usually run out, with the evidence; nothing is
   ordered without a tap. Suggestions need at least three purchases of an item.
 

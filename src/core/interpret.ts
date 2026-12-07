@@ -23,7 +23,7 @@ export type IntentType =
   | 'add_credit' | 'record_payment' | 'settle_balance' | 'get_balance' | 'share_statement'
   | 'add_to_order_list' | 'add_reminder' | 'add_delivery' | 'pause_subscription' | 'undo_last'
   | 'remove_amount' | 'list_tasks' | 'complete_task' | 'cancel_task' | 'move_task'
-  | 'get_history' | 'send_upi' | 'add_alias' | 'add_purchase' | 'list_restock'
+  | 'get_history' | 'send_upi' | 'add_alias' | 'add_purchase' | 'list_restock' | 'day_summary' | 'list_collect'
   | 'add_sub' | 'list_subs' | 'sub_done' | 'sub_skip' | 'sub_bill' | 'stop_sub' | 'resume_sub'
   | 'open_account' | 'edit_task' | 'reopen_task' | 'all_done' | 'clear_done';
 
@@ -283,7 +283,7 @@ function isComplete(p: Parsed): boolean {
     case 'add_reminder': return !!p.text && p.text.split(' ').length >= 2;
     case 'add_delivery': return p.customer.status !== 'none' && !!(p.item || p.itemText);
     case 'open_account': case 'edit_task': case 'reopen_task': case 'all_done': case 'clear_done':
-    case 'list_subs': case 'sub_done': case 'get_history': case 'send_upi': case 'list_restock': return true;
+    case 'list_subs': case 'sub_done': case 'get_history': case 'send_upi': case 'list_restock': case 'day_summary': case 'list_collect': return true;
     case 'add_purchase': return !!(p.item || p.itemText);
     case 'add_sub': return p.customer.status !== 'none' && !!(p.item || p.itemText);
     case 'list_tasks': case 'complete_task': case 'cancel_task': case 'move_task': case 'undo_last': return true;
@@ -427,7 +427,7 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
 
   // 7. customer by name
   const flatCustomer = customer.status !== 'none';
-  const needsCustomer = !['add_to_order_list', 'undo_last', 'add_reminder', 'list_subs', 'add_purchase', 'list_restock'].includes(type) && !(type === 'sub_done' && !hasCustomer);
+  const needsCustomer = !['add_to_order_list', 'undo_last', 'add_reminder', 'list_subs', 'add_purchase', 'list_restock', 'day_summary', 'list_collect'].includes(type) && !(type === 'sub_done' && !hasCustomer);
   if (deliveryType) dates.forEach((i) => used.add(i));
   if (deliveryType === 'sub_bill') parsePeriod(tokens, now)?.idx.forEach((i) => used.add(i));
   let clash: string[] | undefined;
@@ -514,7 +514,7 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
   if (type === 'get_balance') parsed.view = has(nt, RX.view);
   if (pm && (type === 'record_payment' || type === 'settle_balance')) parsed.mode = pm.mode;
   if (type === 'get_history') parsed.period = khataType?.period;
-  if (type === 'sub_bill') parsed.period = parsePeriod(tokens, now)?.period;
+  if (type === 'sub_bill' || type === 'day_summary') parsed.period = parsePeriod(tokens, now)?.period;
   if (type === 'add_reminder' || type === 'add_delivery' || deliveryType) {
     parsed.when = later ?? parsed.when;
     parsed.repeat = repeat?.repeat;
@@ -553,10 +553,14 @@ const idsOf = (m: MatchResult<Customer> | { status: 'none' }): Customer[] =>
 
 const BOUGHT = / (?:liye|liya|li|kharida|kharide|kharidi|mangaya|mangwaya|aaya|aya|aaye|aye|aayi|ayi|aai|ai|bought|purchased|got|received) /;
 const STOCK = / (?:stock|maal|mal|purchase|purchased|bought) /;
+const DAY_SUM = / (?:aj|kal|today|yesterday|todays|din|din bhar|pure din) (?:ka|ki|ke|s)? ?(?:hisab|hisaab|summary|sumary|kamai|galla|gala|collection|colection|report|total|sales|sale)(?: | (?:batao|dikhao|bolo|kya hai|kitna hai))|(?:kitna aya|kitna aaya|kitni vasuli|kitna collection|kitna udhar diya|kitna udhaar diya) (?:aj|today)|(?:aj|today) (?:kitna aya|kitna aaya|kitni vasuli|kitna collection|kitna udhar diya|kitna udhaar diya)|^ (?:how was today|day sumary|daily sumary|today sumary|sumary of today|todays sumary) /;
+const COLLECT = / (?:vasuli|vasooli|vasoli|wasuli|recovery) (?:list|dikhao|batao|karni|karna|kiski|kis)|^ (?:vasuli|vasooli|wasuli) $| kis(?:se|e|ka|ke|ki) kitna (?:lena|lene|baki|baaki|udhar|udhaar)| (?:sabka|sab ka) (?:baki|baaki|udhar|udhaar)| sabse (?:zyada|jyada|purana) (?:udhar|udhaar|baki|baaki)| who owes (?:me|the most|money|us)| (?:udhar|udhaar|baki|baaki) (?:list|wale|walo ki list)/;
 const RESTOCK = / (?:restock|reorder|kya mangana|kya mangwana|kya mangwana hai|kya lana|kya khatam|stock kab|kab mangana|what to order|what should i order|what to buy|stock suggestion|stock suggestions) /;
 /** Stock bought (from a supplier, or "stock aaya"), or a question about what to restock. */
 function stockSentence(nt: string, tokens: Token[], used: Set<number>, ctx: Ctx, hasCustomer: boolean, ahead: boolean): { type: IntentType; supplier?: Supplier; idx: number[] } | null {
   if (RESTOCK.test(nt) && !hasCustomer) return { type: 'list_restock', idx: [] };
+  if (!hasCustomer && DAY_SUM.test(nt) && !has(nt, RX.reminder)) return { type: 'day_summary', idx: [] };
+  if (!hasCustomer && COLLECT.test(nt) && !has(nt, RX.reminder) && !isExplicitTodo(nt)) return { type: 'list_collect', idx: [] };
   if (ahead || has(nt, RX.reminder) || isExplicitTodo(nt) || !BOUGHT.test(nt)) return null;
   let supplier: Supplier | undefined, idx: number[] = [];
   for (const ng of ngrams(tokens, used, 3)) {

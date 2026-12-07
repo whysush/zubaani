@@ -44,7 +44,7 @@ function loadQueue(): QueuedItem[] {
 export const AssistantContext = createContext<Assistant | null>(null);
 export const useAssistantCtx = () => useContext(AssistantContext)!;
 
-export function useAssistant(opts: { locked: boolean; surface: Source; onNavigate: (customerId: string) => void; onTodos?: () => void; onDeliveries?: () => void }): Assistant {
+export function useAssistant(opts: { locked: boolean; surface: Source; onNavigate: (customerId: string) => void; onTodos?: () => void; onDeliveries?: () => void; onCollect?: () => void }): Assistant {
   const [engine, setEngine] = useState<EngineState>(() => initialEngine(store.get().settings.lang));
   const engineRef = useRef(engine);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -82,8 +82,10 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     if (r.openDeliveries) optsRef.current.onDeliveries?.();
     if (r.openTodos) optsRef.current.onTodos?.();
     if (r.navigate) optsRef.current.onNavigate(r.navigate);
-    if (r.share) { openWhatsApp(statementText(store.get(), r.share, r.lang)); store.log('share_statement', d.customers.find((c) => c.id === r.share)?.name, optsRef.current.surface); }
-    if (r.shareText) { openWhatsApp(r.shareText); store.log('share_upi', r.shareText.match(/am=([\d.]+)/)?.[1], optsRef.current.surface); }
+    const phoneOf = (id?: string) => store.get().customers.find((c) => c.id === id)?.phone;
+    if (r.share) { openWhatsApp(statementText(store.get(), r.share, r.lang), phoneOf(r.share)); store.log('share_statement', d.customers.find((c) => c.id === r.share)?.name, optsRef.current.surface); }
+    if (r.openCollect) optsRef.current.onCollect?.();
+    if (r.shareText) { openWhatsApp(r.shareText, phoneOf(r.shareTo)); store.log('share_upi', r.shareText.match(/am=([\d.]+)/)?.[1], optsRef.current.surface); }
 
     const awaitingAnswer = r.tone === 'confirm' || r.tone === 'ask';
     if (!awaitingAnswer) setListenWindowUntil(0);

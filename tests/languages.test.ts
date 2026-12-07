@@ -192,3 +192,10 @@ test('"மணிக்கு" is o\'clock after a number and a person otherwise'
 test('scripts without a pack are refused politely', () => {
   for (const s of ['ৰমেশৰ ৫০ টকা', '拉梅什 50', 'රමේෂ් 50']) assert.equal(talk(makeCtx(), s).replies[0].tone, 'error', s);
 });
+
+test('no two messages share a name (the second would replace the first)', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../src/core/lang/messages.ts', import.meta.url), 'utf8');
+  const rows = src.slice(src.indexOf('const ROWS'), src.indexOf('`;', src.indexOf('const ROWS')));
+  const keys = rows.split('\n').slice(1).filter((l) => l.includes(' | ')).map((l) => l.split(' | ')[0]);
+  assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
+});

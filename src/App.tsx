@@ -58,6 +58,7 @@ export default function App({ initial = 'app' }: { initial?: Surface }) {
     locked: surface === 'lock',
     surface: source,
     onNavigate: (id) => { if (native && initial !== 'app') return; setSurface('app'); setTab('khata'); setCustomer(id); },
+    onCollect: () => { if (surface === 'app') { setTab('khata'); setBook('collect'); setCustomer(null); } },
     onDeliveries: () => { if (surface === 'app') { setTab('khata'); setBook('deliveries'); setCustomer(null); } },
     onTodos: () => { if (surface === 'app') { setTab('kaam'); setCustomer(null); } },
   });

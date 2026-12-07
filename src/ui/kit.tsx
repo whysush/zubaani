@@ -21,6 +21,8 @@ const PATHS = {
   note: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7',
   trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   flag: 'M6 21V4h12l-3 4 3 4H6',
+  chat: 'M4 20l1.500-4.500A8 8 0 1 1 8.500 19zM9 10h6M9 13h4',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z',
 } as const;
 export type IconName = keyof typeof PATHS;
 

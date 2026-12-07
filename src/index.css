@@ -42,4 +42,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   #print-root table { width: 100%; border-collapse: collapse; } #print-root th, #print-root td { border-bottom: 1px solid #ccc; padding: 3pt 4pt; text-align: left; }
   #print-root .num { text-align: right; white-space: nowrap; } #print-root tfoot td { font-weight: 700; border-bottom: 0; }
   #print-root .print-sheet { break-inside: avoid; } #print-root .print-total { font-weight: 700; margin-top: 12pt; } #print-root .print-note { color: #555; font-size: 9pt; }
+  #print-root .print-qr { display: flex; align-items: center; gap: 10pt; margin-top: 6pt; }
 }

@@ -23,7 +23,7 @@ export function parseShop(raw: string): ShopData | null {
     if (!d || !Array.isArray(d.customers) || !Array.isArray(d.ledger)) return null;
     if (LISTS.some((k) => d[k] !== undefined && !Array.isArray(d[k]))) return null;
     if (!d.customers.every((c) => typeof c?.id === 'string' && typeof c.name === 'string' && Array.isArray(c.aliases))) return null;
-    if (!d.customers.every((c) => [c.flat, c.building, c.place, c.landmark, c.callName].every((x) => x == null || typeof x === 'string'))) return null;
+    if (!d.customers.every((c) => [c.flat, c.building, c.place, c.landmark, c.callName, c.phone].every((x) => x == null || typeof x === 'string'))) return null;
     // a damaged to-do must not make the whole book unreadable: keep what is sound
     if (d.tasks) d.tasks = d.tasks.filter((t) => typeof t?.id === 'string' && typeof t.text === 'string').map((t) => ({
       ...t,

@@ -877,6 +877,88 @@ await check('the to-do page with stock fits a small phone (320 px) in every lang
   }
 });
 
+// ---------------- collecting money ----------------
+const openCustomer = async (p, name) => { await p.click('[data-tab=kaam]'); await p.click('[data-tab=khata]'); await sleep(60); await p.evaluate((n) => [...document.querySelectorAll('main li button')].find((b) => b.innerText.includes(n)).click(), name); await sleep(80); };
+await check('customer page: WhatsApp and UPI are at the top, on screen without scrolling, in every language (320 px)', { mobile: true }, async (p) => {
+  await p.setViewport({ width: 320, height: 640, isMobile: true, hasTouch: true });
+  for (const l of Object.keys(LANGS)) {
+    await p.click('[data-tab=settings]'); await p.select('[data-testid=language]', l); await sleep(60);
+    await openCustomer(p, 'Anil Mehta');
+    const box = await p.evaluate(() => ['top-whatsapp', 'top-upi', 'edit'].map((id) => { const r = document.querySelector(`[data-testid=${id}]`).getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right]; }));
+    if (l === 'en') assert.match(await p.$eval('main', (e) => e.innerText), /\nHistory\n/, 'the History heading');
+    const main = await p.$eval('main', (e) => e.scrollTop);
+    assert.equal(main, 0);
+    for (const [top, bottom, left, right] of box) assert.ok(top >= 0 && bottom < 260 && left >= 0 && right <= 320, `${l}: ${box}`);
+    const w = await p.evaluate(() => [...document.querySelectorAll('main, main *')].filter((e) => !['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(e.tagName)).map((e) => Math.ceil(e.getBoundingClientRect().right - innerWidth)).sort((x, y) => y - x)[0]);
+    assert.ok(w <= 0, `${l}: ${w}px too wide`);
+  }
+});
+await check('customer page: the top WhatsApp button sends the statement to the customer’s own number; UPI shows a QR code', { mobile: true, before: catcher }, async (p) => {
+  await openCustomer(p, 'Anil Mehta');
+  await p.click('[data-testid=edit]'); await sleep(60);
+  await p.type('[data-testid=c-phone]', '12345'); await sleep(40);
+  assert.ok(await p.$eval('form button.btn-main', (e) => e.disabled), 'a wrong number was accepted');
+  await p.click('[data-testid=c-phone]', { count: 3 }); await p.type('[data-testid=c-phone]', '98765 43210'); await clickText(p, 'Save'); await sleep(80);
+  await p.click('[data-testid=top-whatsapp]'); await sleep(80);
+  assert.match(await card(p), /Send Anil Mehta's statement on WhatsApp\?/);
+  await clickText(p, '✓ Yes'); await sleep(100);
+  assert.match((await p.evaluate(() => window.__opened))[0], /^https:\/\/wa\.me\/919876543210\?text=/);
+  await p.click('[data-testid=top-upi]'); await sleep(80);
+  assert.match(await p.$eval('[data-testid=upi-sheet]', (e) => e.innerText), /First add your UPI ID/);
+  await p.click('[data-testid=upi-sheet] button[aria-label^=Close]');
+  await settingsTab(p); await typeIn(p, '[data-testid=upi-id]', 'gupta@okicici'); await p.click('[data-testid=shop-save]'); await sleep(100);
+  await openCustomer(p, 'Anil Mehta'); await p.click('[data-testid=top-upi]'); await sleep(100);
+  assert.ok(await p.$('[data-testid=upi-qr] path'));
+  assert.match(await p.$eval('[data-testid=upi-sheet]', (e) => e.innerText), /Scan to pay ₹1,250[\s\S]*gupta@okicici[\s\S]*do not change the khata/);
+  await typeIn(p, '[data-testid=upi-amount]', '500'); await sleep(60);
+  assert.match(await p.$eval('[data-testid=upi-qr]', (e) => e.getAttribute('aria-label')), /₹500/);
+  assert.equal(await owes(p, 'c4'), 1250);
+});
+await check('collect: today’s numbers, who owes and for how long, and reminders one chat at a time after one preview', { before: catcher }, async (p) => {
+  await say(p, 'Ramesh Verma ne UPI se 20 diye'); await clickText(p, '✓ Yes');
+  await say(p, 'Pappu ke 30 likho'); await clickText(p, '✓ Yes');
+  const today = await p.$eval('[data-testid=today]', (e) => e.innerText);
+  assert.match(today, /\+₹30[\s\S]*−₹20[\s\S]*UPI ₹20[\s\S]*Collect ₹2,280 from 5 people/);
+  await p.click('[data-testid=go-collect]'); await sleep(80);
+  assert.match(await p.$eval('[data-testid=collect]', (e) => e.innerText), /₹2,280[\s\S]*owed by 5 people/);
+  await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('zubaani:v1')); d.customers.find((c) => c.id === 'c3').phone = '9812345678'; localStorage.setItem('zubaani:v1', JSON.stringify(d)); });
+  await p.reload({ waitUntil: 'networkidle0' }); await say(p, 'vasooli list'); await sleep(100);
+  assert.match(await card(p), /5 people owe ₹2,280/);
+  assert.equal(await p.$eval('[data-book=collect]', (e) => e.getAttribute('aria-selected')), 'true');
+  await p.click('[data-pick=c3]'); await p.click('[data-pick=c5]');
+  await p.click('[data-testid=remind]'); await sleep(60);
+  assert.match(await p.$eval('[data-testid=remind-preview]', (e) => e.innerText), /Remind 2 people, ₹590 in all\?[\s\S]*Pappu · ₹30 · no number/);
+  assert.equal((await p.evaluate(() => window.__opened)).length, 0, 'sent before the preview');
+  await p.click('[data-testid=remind-start]'); await sleep(60);
+  await p.click('[data-testid=remind-open]'); await sleep(60);
+  await p.click('[data-testid=remind-open]'); await sleep(60);
+  const opened = await p.evaluate(() => window.__opened);
+  assert.equal(opened.length, 2);
+  assert.match(opened.find((u) => u.includes('919812345678')), /wa\.me\/919812345678\?text=.*560/);
+  assert.match(opened.find((u) => u.startsWith('https://wa.me/?text=')), /Pappu/);
+  assert.match(await p.$eval('[data-testid=remind-queue]', (e) => e.innerText), /All sent/);
+  assert.equal((await shop(p)).audit.filter((a) => a.action === 'share_reminder').length, 2);
+  await say(p, 'aaj ka hisaab');
+  assert.match(await card(p), /^Today: credit ₹30, entries: 1\. Collected ₹20: UPI ₹20\./);
+});
+await check('a printed statement carries a UPI QR code for what is owed', { before: catcher }, async (p) => {
+  await settingsTab(p); await typeIn(p, '[data-testid=upi-id]', 'gupta@okicici'); await p.click('[data-testid=shop-save]'); await sleep(100);
+  await p.select('[data-testid=export-who]', 'c4'); await p.click('[data-testid=export-pdf]'); await sleep(300);
+  const printed = await p.evaluate(() => window.__lastPrint);
+  assert.match(printed, /Anil Mehta[\s\S]*Scan with any UPI app to pay ₹1,250/);
+});
+await check('the collect page fits a small phone (320 px) in every language', { mobile: true }, async (p) => {
+  await p.setViewport({ width: 320, height: 640, isMobile: true, hasTouch: true });
+  for (const l of Object.keys(LANGS)) {
+    await p.click('[data-tab=settings]'); await p.select('[data-testid=language]', l); await sleep(60);
+    await p.click('[data-tab=khata]'); await p.click('[data-book=collect]'); await sleep(60);
+    await p.click('[data-pick=c4]'); await p.click('[data-testid=remind]'); await sleep(40);
+    const w = await p.evaluate(() => [...document.querySelectorAll('main, main *')].filter((e) => !['INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'PRE'].includes(e.tagName)).map((e) => [Math.ceil(e.getBoundingClientRect().right - innerWidth), e.tagName, e.textContent.slice(0, 40)]).sort((x, y) => y[0] - x[0])[0]);
+    assert.ok(w[0] <= 0, `${l}: ${w}`);
+    await p.click('[data-pick=c4]'); await p.click('[data-book=customers]');
+  }
+});
+
 await check('works offline after the first visit', {}, async (p) => {
   await p.evaluate(() => navigator.serviceWorker.ready); await p.reload({ waitUntil: 'networkidle0' }); await sleep(800);
   await p.setOfflineMode(true);

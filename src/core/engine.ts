@@ -12,6 +12,7 @@ import { hasAddress, isFlatCode, parseAccount, tidyFlat } from './account';
 import { narrowByPlace, placeHits, placeText } from './place';
 import { historyOf, upiLink, validUpiId } from './khata';
 import { restockInsights } from './stock';
+import { collectionList, daySummary } from './collect';
 import { amountText, deliveredOn, deliveryGroups, dueOn, howOften, isActive, itemKey, withAmount as withQty, withDelivered, skippedOn, withStatus, billFor, monthKey, monthName } from './deliveries';
 import { hasIndic, titleCase, norm, Token, tokenize } from './text';
 import { parseDateRange, parseWhen } from './when';
@@ -48,6 +49,8 @@ export interface Reply {
   openTodos?: boolean;     // show the to-do list
   share?: string;          // customer id to share on WhatsApp
   shareText?: string;      // other text to share on WhatsApp (a UPI link)
+  shareTo?: string;        // the customer that text is for (their WhatsApp number, if known)
+  openCollect?: boolean;   // show the list of people to collect from
   examples?: string[];
 }
 
@@ -213,9 +216,9 @@ function keepCard(state: EngineState, r: Reply): Reply {
 }
 
 const LIST_TYPES = ['list_tasks', 'complete_task', 'cancel_task', 'move_task', 'edit_task', 'reopen_task', 'all_done', 'clear_done'];
-const needsCustomer = (t: Parsed['type']) => !['add_purchase', 'list_restock', 'list_subs', 'sub_done', 'add_to_order_list', 'add_reminder', 'undo_last', 'open_account', ...LIST_TYPES].includes(t);
+const needsCustomer = (t: Parsed['type']) => !['day_summary', 'list_collect', 'add_purchase', 'list_restock', 'list_subs', 'sub_done', 'add_to_order_list', 'add_reminder', 'undo_last', 'open_account', ...LIST_TYPES].includes(t);
 const lockedBlocked = (t: Parsed['type'], ctx: EngineCtx) =>
-  ctx.locked && (['add_purchase', 'list_restock', 'get_history', 'send_upi', 'add_alias', 'sub_skip', 'sub_bill', 'list_subs', 'sub_done', 'stop_sub', 'resume_sub', 'share_statement', 'settle_balance', 'undo_last', 'remove_amount', ...LIST_TYPES].includes(t) || (t === 'get_balance' && !ctx.lockedBalance));
+  ctx.locked && (['day_summary', 'list_collect', 'add_purchase', 'list_restock', 'get_history', 'send_upi', 'add_alias', 'sub_skip', 'sub_bill', 'list_subs', 'sub_done', 'stop_sub', 'resume_sub', 'share_statement', 'settle_balance', 'undo_last', 'remove_amount', ...LIST_TYPES].includes(t) || (t === 'get_balance' && !ctx.lockedBalance));
 
 const PARTICLES = ns('ke ka ki ko ne se mein me hai hain ji wale wala wali rupaye rs nahi nahin no haan na galat naam');
 /** Words of an answer without yes/no, case markers and fillers, as they were said. */
@@ -719,6 +722,34 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
       const from = (l: Lang) => (p.supplier ? p.supplier.name : msg(l, 'noSupplier'));
       return confirmReply(state, d, 'purchaseAsk', { from: from(lang), what, cost: cost === undefined ? '' : `, ${formatINR(cost)}` }, { cost: cost === undefined ? '' : `, ${amountSpeech(lang, cost)}` }, { from: from('en') });
     }
+    case 'day_summary': {
+      const now = ctx.now?.getTime() ?? Date.now();
+      const day = p.period?.key === 'yesterday' ? now - 86400000 : now;
+      const s = daySummary(ctx, day, now);
+      const isToday = day === now;
+      const modes = (l: Lang) => (['upi', 'cash', 'card', 'other', 'unsaid'] as const).filter((m) => s.byMode[m] > 0)
+        .map((m) => `${msg(l, { upi: 'mUpi', cash: 'mCash', card: 'mCard', other: 'mOther', unsaid: 'mUnsaid' }[m])} ${formatINR(s.byMode[m])}`).join(', ');
+      const when = (l: Lang) => msg(l, isToday ? 'pToday' : 'pYesterday');
+      const money = (l: Lang) => msg(l, 'daySum', { when: when(l), credit: formatINR(s.credit), cn: s.creditCount, paid: formatINR(s.collected), modes: modes(l) || '—', owe: formatINR(s.toCollect), n: s.owingCount });
+      let extra = (_l: Lang) => '';
+      if (isToday) {
+        const dl = deliveryGroups(ctx, now).reduce((x, g) => x + g.due - g.done, 0);
+        const rs = restockInsights(ctx.purchases ?? [], ctx, now).filter((r) => r.due).length;
+        const td = ctx.tasks.filter((t) => t.status === 'open' && t.dueAt !== undefined && t.dueAt <= new Date(now).setHours(23, 59, 59, 999)).length;
+        if (dl || rs || td) extra = (l: Lang) => ` ${msg(l, 'dayToday', { dl, rs, td })}`;
+      }
+      const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+      const r: Reply = { lang, tone: 'ok', text: cap(money(lang) + extra(lang)), en: cap(money('en') + extra('en')), speech: money(lang) + extra(lang) };
+      return next({ ...state, phase: { k: 'idle' } }, r, [], ctx);
+    }
+    case 'list_collect': {
+      const now = ctx.now?.getTime() ?? Date.now();
+      const list = collectionList(ctx, now);
+      if (!list.length) return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'collectNone', {}, { openCollect: true }), [], ctx);
+      const total = paise(list.reduce((x, c) => x + c.owes, 0));
+      const top = (l: Lang) => list.slice(0, 5).map((c) => `${label(c.customer, ctx)} ${formatINR(c.owes)}, ${msg(l, 'daysOwed', { n: c.days })}`).join('; ') + (list.length > 5 ? ' …' : '');
+      return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'collectList', { n: list.length, amt: formatINR(total), list: top(lang) }, { openCollect: true }, { amt: amountSpeech(lang, total) }, { list: top('en') }), [], ctx);
+    }
     case 'list_restock': {
       const now = ctx.now?.getTime() ?? Date.now();
       const due = restockInsights(ctx.purchases ?? [], ctx, now).filter((r) => r.due);
@@ -743,7 +774,7 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
       if (!h.entries.length) return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'historyNone', { who, when: when(lang), amt: formatINR(h.balance) }, extra, { amt: amountSpeech(lang, h.balance) }, { when: when('en') }), [], ctx);
       const list = (l: Lang) => h.entries.slice(-6).map((e) => `${new Date(e.ts).toLocaleDateString(l === 'hi' || l === 'en' ? 'en-IN' : langInfo(l).bcp47, { day: 'numeric', month: 'short' })} ${e.delta > 0 ? '+' : '−'}${formatINR(Math.abs(e.delta))}${e.item ? ` ${e.item}` : ''}`).join('; ') + (h.entries.length > 6 ? ' …' : '');
       const sums = { credit: formatINR(h.credit), paid: formatINR(h.paid), amt: formatINR(h.balance), n: h.entries.length };
-      return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'history', { who, when: when(lang), list: list(lang), ...sums }, extra,
+      return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'historyAns', { who, when: when(lang), list: list(lang), ...sums }, extra,
         { list: '', credit: amountSpeech(lang, h.credit), paid: amountSpeech(lang, h.paid), amt: amountSpeech(lang, h.balance) }, { when: when('en'), list: list('en') }), [], ctx);
     }
     case 'send_upi': {
@@ -993,7 +1024,7 @@ function onYes(state: EngineState, d: Draft, ctx: EngineCtx): Result {
     const c = d.customer!, s = ctx.settings ?? {};
     const link = upiLink(s.upiId!, s.shopName ?? '', d.amount!, `${s.shopName ?? 'Zubaani'} khata`);
     const text = msg(lang, 'upiText', { name: c.callName ?? c.name, amt: formatINR(d.amount!), link });
-    return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'sharing', {}, { shareText: text }), [], ctx);
+    return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'sharing', {}, { shareText: text, shareTo: c.id }), [], ctx);
   }
   const r = isShare ? reply(lang, 'ok', 'sharing', {}, { share: d.customer!.id })
     : reply(lang, 'ok', 'done', {}, { savedIds: effects.map(effectId).filter((x): x is string => !!x) });
