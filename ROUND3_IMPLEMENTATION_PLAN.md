@@ -86,11 +86,12 @@ karo" did not cancel a pending entry; "aur 100" lost the context; "Aaj ka Maggi 
 - [x] 2 Conversation reliability and idempotency: each card has a key, the store refuses a second save of the same card; "heard online" notice when browser or cloud speech was used; "haan" is no longer taken as a customer name; Chrome e2e 82 passed, 0 failed
 - [x] 3 Customer details follow-up: nickname → place → phone after a new customer is saved, each skippable, shared nicknames only on yes, none on a locked phone; nickname field in the form
 - [x] 4 Itemised credit entries: `LedgerEntry.items`; one entry with lines instead of two entries; mismatch asked; rest shown as "not itemised"; item rows in the typed form (unit tests: 911 run, 910 passed; the 1 failure was the hostile-input timing test under full-suite CPU load, timings identical on the previous commit)
-- [~] 5 Khata clarity: type badges, item breakdown, balance after each entry, credit/paid totals
-- [ ] 6 To-do clarity
-- [ ] 7 Typography
-- [ ] 8–11 Festivals
-- [ ] 12–15 Android
+- [x] 5 Khata clarity: type badges, item breakdown, balance after each entry, credit/paid totals
+- [~] 6 To-do clarity: type badge and "For …" on every to-do (pause auto-resume and supplier follow-up type not done)
+- [x] 7 Typography
+- [x] 8–11 Festivals (calendar from DoPT O.M.s, regions, editable lists, threshold, snooze/dismiss, tap-only ordering)
+- [x] 12–15 Android: QS tile, home widget, 2.1.0/versionCode 3, lint clean, checked on API 34 emulator
+- [x] Final: unit 916/916, Chrome e2e 84/84, mic 12/12, voice Chrome 17/17 and Firefox 16/16, evaluation all as labelled; Docker not verifiable (machine's Docker network down). See ROUND3_IMPLEMENTATION_REPORT.md
 6. **Festival dates come from the Government of India's holiday orders**, not from a festival website: DoPT O.M.
    03.07.2025 (2026) and 16.07.2026 (2027), Annexures I and II. Only festivals that change what a grocery sells are kept.
    Id-ul-Fitr, Id-ul-Zuha and Muharram are marked tentative (O.M. para 5.1: the date may change with the moon).
