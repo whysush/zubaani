@@ -11,7 +11,7 @@ export function useT() {
 }
 
 /** The same, with the part in brackets lighter. `below` puts it on its own line. */
-export function T({ k, p, below = false, soft = 'opacity-60' }: { k: string; p?: Params; below?: boolean; soft?: string }) {
+export function T({ k, p, below = false, soft = 'opacity-75' }: { k: string; p?: Params; below?: boolean; soft?: string }) {
   const lang = useShop().settings.lang;
   const en = msg('en', k, p), own = msg(lang, k, p);
   if (own.toLowerCase() === en.toLowerCase()) return <>{en}</>;

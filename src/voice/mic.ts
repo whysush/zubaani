@@ -12,9 +12,11 @@ import { HOLD_MAX_MS, joinPieces, MAX_MS, Mode, shouldStop, SpeechWatch, watchSp
 import { native, NativeResult } from './native';
 import { wisprAvailable } from './wispr';
 
+/** Who turned the sound into words. 'browser' and 'cloud' send the sound off the phone. */
+export type HeardBy = 'device' | 'phone' | 'browser' | 'cloud';
 export type MicError = 'short' | 'quiet' | 'clipping' | 'noisy' | 'empty' | 'unsupported' | 'denied' | 'nomic' | 'hearFailed';
 export type MicOutcome =
-  | { kind: 'text'; text: string; alternatives: string[]; blob?: Blob }
+  | { kind: 'text'; text: string; alternatives: string[]; blob?: Blob; by?: HeardBy }
   | { kind: 'error'; error: MicError; offer?: boolean } // offer: the built-in voice may do better
   | { kind: 'offline'; blob?: Blob }
   | { kind: 'setup' } // nothing here can hear yet: offer the built-in voice
@@ -190,7 +192,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
         measure(s, pcm); // including the end, which the last check had not seen
         if (mine !== epoch.current) return;
         const text = auto && !s.watch.heard() ? '' : await transcribe(pcm, s.lang);
-        if (text) tell({ kind: 'text', text, alternatives: [] });
+        if (text) tell({ kind: 'text', text, alternatives: [], by: 'device' });
         else if (auto) tell({ kind: 'none' });
         else tell({ kind: 'error', error: s.avgDb !== undefined && s.avgDb < QUIET_DBFS && !s.watch.heard() ? 'quiet' : 'empty' });
       } catch {
@@ -216,7 +218,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     if (native) {
       const r = s.nativeResult ?? { alternatives: [], error: 'empty' as const };
       const [text = '', ...alternatives] = r.alternatives;
-      if (text) tell({ kind: 'text', text, alternatives });
+      if (text) tell({ kind: 'text', text, alternatives, by: 'phone' });
       else if (auto || r.error === 'cancelled') tell({ kind: 'none' });
       else if (r.error === 'network') tell({ kind: 'offline' });
       else tell({ kind: 'error', error: r.error === 'unsupported' ? 'unsupported' : 'empty' });
@@ -226,7 +228,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     const blob = s.chunks.length ? new Blob(s.chunks, { type: s.chunks[0].type }) : undefined;
     // the browser has no working recogniser (some only pretend to)
     const broken = s.error === 'service-not-allowed' || s.error === 'language-not-supported' || (s.error === 'network' && navigator.onLine);
-    if (text) tell({ kind: 'text', text, alternatives: s.alts, blob });
+    if (text) tell({ kind: 'text', text, alternatives: s.alts, blob, by: 'browser' });
     else if (auto && !text) tell({ kind: 'none' });
     else if (s.micError) tell({ kind: 'error', error: s.micError });
     else if (broken && canOffer(s.lang)) tell({ kind: 'setup' });

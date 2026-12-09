@@ -7,6 +7,7 @@ import { formatINR } from '../core/numbers';
 import { newId } from '../core/ledger';
 import { normalizeName } from '../core/match';
 import { Field, Icon, Title } from './kit';
+import { festivalForecast, FestivalSettings, itemsFor, Region, REGIONS } from '../core/festivals';
 
 export function StockSection() {
   const shop = useShop();
@@ -88,5 +89,73 @@ function Suppliers() {
         <button data-testid="supplier-add" disabled={!name.trim() || taken} className="btn-line w-full">+ <span><T k="addSupplier" /></span></button>
       </form>
     </details>
+  );
+}
+
+/**
+ * Festivals in the next 30 days and what to stock. Every suggestion says why: the shop's own
+ * records from last time (only when there are enough), or a general seasonal list. Nothing is
+ * ordered until "+ Add to order list" is tapped.
+ */
+export function FestivalSection() {
+  const shop = useShop();
+  const { t } = useT();
+  const [now] = useState(() => Date.now());
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const fs = shop.settings.festivals ?? {};
+  const list = useMemo(() => festivalForecast(shop, now, fs), [shop.purchases, shop.orders, shop.ledger, fs, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setFs = (to: Partial<FestivalSettings>) => store.update((d) => ({ ...d, settings: { ...d.settings, festivals: { ...(d.settings.festivals ?? {}), ...to } } }));
+  const addOrder = (item: string) => store.update((d) => ({ ...d, orders: [...d.orders, { id: newId('o'), item, createdAt: Date.now(), status: 'open', source: 'app' }] }));
+  return (
+    <section data-testid="festivals" className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <Title><T k="festTitle" /></Title>
+        <select aria-label={t('festRegion')} data-testid="fest-region" value={fs.region ?? 'all'} onChange={(e) => setFs({ region: e.target.value as Region })} className="field w-auto py-1 text-sm">
+          {REGIONS.map((r) => <option key={r} value={r}>{{ all: 'All India', north: 'North', south: 'South', east: 'East', west: 'West' }[r]}</option>)}
+        </select>
+      </div>
+      {list.length === 0 && <p className="card px-4 py-3 text-sm text-muted">{t('none')}</p>}
+      {list.map((f) => (
+        <div key={f.id} data-festival={f.key} className="card p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-lg font-semibold">{f.name}</h3>
+            <span className="text-sm text-muted"><bdi dir="ltr">{new Date(`${f.date}T12:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</bdi> · {f.daysLeft === 0 ? t('festToday') : t('festIn', { n: f.daysLeft })}</span>
+          </div>
+          {f.tentative && <div data-testid="fest-moon" className="mt-1 text-sm font-medium">☾ {t('festMoon')}</div>}
+          {editing === f.key ? (
+            <div className="mt-3 space-y-2">
+              <textarea data-testid="fest-items" value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} dir="auto" className="field" aria-label={t('festEdit')} />
+              <div className="grid grid-cols-2 gap-2">
+                <button className="btn-line" onClick={() => setEditing(null)}><T k="close" /></button>
+                <button className="btn-main" onClick={() => { setFs({ items: { ...(fs.items ?? {}), [f.key]: draft.split(/[,\n]/).map((x) => x.trim()).filter(Boolean) } }); setEditing(null); }}><T k="save" /></button>
+              </div>
+            </div>
+          ) : (
+            <ul className="mt-2 divide-y divide-line">
+              {f.suggestions.map((s) => (
+                <li key={s.item} data-basis={s.basis} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="min-w-0 flex-1 basis-40">
+                    <span className="block font-medium">{s.item}</span>
+                    <span className="block text-xs text-muted">{s.basis === 'history' ? t('festHistory', { n: s.before!, usual: s.usual! }) : t('festSeasonal')}</span>
+                  </span>
+                  {f.onList.includes(s.item)
+                    ? <span className="shrink-0 text-sm text-muted">✓ {t('festOnList')}</span>
+                    : <button data-testid="fest-add" className="btn-line min-h-[40px] max-w-full px-3 text-sm" onClick={() => addOrder(s.item)}>+ <span><T k="addToOrder" /></span></button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-2 text-xs text-muted">{t('festSource', { src: f.source })}</div>
+          {editing !== f.key && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button className="btn-line min-h-[40px] px-3 text-sm" onClick={() => { setDraft(itemsFor(f.key, fs).join(', ')); setEditing(f.key); }}><T k="festEdit" /></button>
+              <button data-testid="fest-later" className="btn-line min-h-[40px] px-3 text-sm" onClick={() => setFs({ snoozed: { ...(fs.snoozed ?? {}), [f.id]: Date.now() + 3 * 86400e3 } })}><T k="festLater" /></button>
+              <button data-testid="fest-hide" className="btn-line min-h-[40px] px-3 text-sm" onClick={() => setFs({ dismissed: [...(fs.dismissed ?? []), f.id] })}><T k="festHide" /></button>
+            </div>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }

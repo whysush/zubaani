@@ -9,7 +9,7 @@ import { Source } from './core/types';
 import { store, useShop } from './store';
 import { speak, stopSpeaking, warmSpeech } from './voice/speak';
 import { builtInSupported, checkPack } from './voice/builtin';
-import { declineOffer, MicOutcome, useHoldToTalk } from './voice/mic';
+import { declineOffer, HeardBy, MicOutcome, useHoldToTalk } from './voice/mic';
 import { openWhatsApp, statementText } from './statement';
 import { corrected, micPressed, turn as pilotTurn } from './pilot';
 import { checkWispr, wisprAvailable, wisprTranscribe } from './voice/wispr';
@@ -18,6 +18,7 @@ export interface QueuedItem { id: string; at: number; text?: string; blob?: Blob
 
 export interface Assistant {
   reply: Reply | null;
+  heardBy?: HeardBy;      // set when the last sentence was spoken; browser/cloud = the sound left the phone
   busy: boolean;
   engine: EngineState;
   undo: { ids: string[]; until: number } | null;
@@ -48,6 +49,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   const [engine, setEngine] = useState<EngineState>(() => initialEngine(store.get().settings.lang));
   const engineRef = useRef(engine);
   const [reply, setReply] = useState<Reply | null>(null);
+  const [heardBy, setHeardBy] = useState<HeardBy | undefined>(); // who turned the last spoken sentence into words
   const [undo, setUndo] = useState<Assistant['undo']>(null);
   const [queue, setQueue] = useState<QueuedItem[]>(loadQueue);
   const [busy, setBusy] = useState(false);
@@ -136,8 +138,10 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
       if (o.blob && wisprAvailable()) {
         const d = store.get();
         const dictionary = [...d.customers.flatMap((c) => [c.name, ...c.aliases]), ...d.products.flatMap((p) => p.aliases), ...d.learned.map((l) => l.word)];
-        text = (await wisprTranscribe(o.blob, dictionary, d.settings.lang)) ?? text;
-      }
+        const w = await wisprTranscribe(o.blob, dictionary, d.settings.lang);
+        if (w) text = w;
+        setHeardBy(w ? 'cloud' : o.by);
+      } else setHeardBy(o.by);
       if (!text) { run({ kind: 'audio_error', error: 'empty' }, 'mic'); return; }
       run({ kind: 'text', text, source: optsRef.current.surface, alternatives: text === o.text ? o.alternatives : undefined, via: 'mic' }, 'mic');
     } else if (o.kind === 'offline') queueOffline({ blob: o.blob });
@@ -200,6 +204,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     stopSpeaking();
     micRef.current?.cancel();
     setBusy(true);
+    if (via !== 'mic') setHeardBy(undefined);
     run({ kind: 'text', text, source, alternatives, via }, 'text');
     setBusy(false);
   }, [run]);
@@ -213,7 +218,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   }, [undo, say]);
 
   return {
-    reply, busy, engine, undo, queue, locked: opts.locked, mic, listenWindowUntil, focusTick,
+    reply, heardBy, busy, engine, undo, queue, locked: opts.locked, mic, listenWindowUntil, focusTick,
     send, raw: (i) => run(i, 'text'), doUndo,
     dismiss: () => { turn.current++; stopSpeaking(); micRef.current?.cancel(); setReply(null); if (engineRef.current.phase.k !== 'idle') { engineRef.current = initialEngine(store.get().settings.lang); setEngine(engineRef.current); } setListenWindowUntil(0); },
     queueOffline, voiceSetup, closeVoiceSetup: () => { declineOffer(); setVoiceSetup(false); },

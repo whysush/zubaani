@@ -15,7 +15,12 @@
 @tailwind utilities;
 
 html, body { -webkit-tap-highlight-color: transparent; }
-body { @apply bg-canvas text-ink antialiased; }
+body { @apply bg-canvas text-ink antialiased; line-height: 1.5; text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+/* Indian scripts have marks above and below the line: give them room */
+:lang(hi), :lang(bn), :lang(mr), :lang(te), :lang(ta), :lang(gu), :lang(kn), :lang(or), :lang(ml), :lang(pa), :lang(ur) { line-height: 1.65; }
+/* money lines up in columns */
+[data-testid=delta], [data-testid=after], .tabular-nums { font-variant-numeric: tabular-nums; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #161616; outline-offset: 2px; }
 
 @layer components {

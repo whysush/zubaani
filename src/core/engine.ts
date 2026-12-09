@@ -4,7 +4,7 @@
 // Nothing is saved without an explicit "haan" (or ✓).
 import { langInfo } from './lang/langs';
 import { Customer, LedgerEntry, OrderItem, Source, Subscription, Task, PaymentMode, ShopData, Purchase } from './types';
-import { Ctx, interpret, interpretOne, Lang, Parsed, shopTokens } from './interpret';
+import { Ctx, interpret, interpretOne, Lang, Line, linesOf, Parsed, shopTokens } from './interpret';
 import { balanceOf, balances, largestEntry, newId, reversedIds } from './ledger';
 import { formatINR, findNumbers, paise } from './numbers';
 import { matchByName, matchCustomer, MatchResult, lookupProduct, normalizeName } from './match';
@@ -17,7 +17,7 @@ import { amountText, deliveredOn, deliveryGroups, dueOn, howOften, isActive, ite
 import { hasIndic, titleCase, norm, Token, tokenize } from './text';
 import { parseDateRange, parseWhen } from './when';
 import { detectLang } from './lang/front';
-import { bi, examples, msg, Params, spoken } from './lang/messages';
+import { bi, examples, msg, ORDER, Params, spoken } from './lang/messages';
 import { offWords, saysAdd } from './direction';
 import { categoryOf, findTodos, isLate, OpenItem } from './todo';
 import { amountSpeech, formatDue, rangeLabel, repeatText, whenLabel } from './lang/format';
@@ -52,6 +52,7 @@ export interface Reply {
   shareTo?: string;        // the customer that text is for (their WhatsApp number, if known)
   openCollect?: boolean;   // show the list of people to collect from
   examples?: string[];
+  hint?: string;           // a line under the card, not read aloud ("say what it was for: 100 doodh, 100 bread")
 }
 
 export type Effect =
@@ -65,6 +66,7 @@ export type Effect =
   | { type: 'alias'; customerId: string; alias: string } // a nickname the shopkeeper taught
   | { type: 'clear_done' }
   | { type: 'customer'; customer: Customer }
+  | { type: 'customer_info'; customerId: string; change: Partial<Pick<Customer, 'flat' | 'building' | 'place' | 'landmark' | 'phone'>> }
   | { type: 'learn'; word: string; label: string; price?: number; productId?: string }
   | { type: 'reverse'; target: UndoTarget; source: Source };
 
@@ -88,7 +90,12 @@ interface Draft {
   subId?: string;          // which of the customer's repeat deliveries
   confirmedBy?: 'mic' | 'typed' | 'tap'; // the yes that saved it
   month?: string;          // sub_bill: "2026-11"
+  key?: string;            // one card = one save, however many times yes arrives
+  lines?: Line[];          // what a credit was for; their sum may be less than the amount (the rest is not itemised)
+  madeCustomer?: string;   // this conversation added a new customer: ask for their details after the save
 }
+
+type DetailStep = 'nick' | 'nick_taken' | 'place' | 'phone';
 
 type Phase =
   | { k: 'idle' }
@@ -108,6 +115,7 @@ type Phase =
   | { k: 'ask_direction'; d: Draft }
   | { k: 'ask_name'; d: Draft }
   | { k: 'ask_address'; d: Draft }
+  | { k: 'details'; d: Draft; cid: string; at: DetailStep; nick?: string } // a new customer was saved: nickname, place, phone (each can be skipped)
   | { k: 'account_exists'; d: Draft; options: string[] }
   | { k: 'whats_wrong'; d: Draft };
 
@@ -125,7 +133,7 @@ export const initialEngine = (lang: Lang = 'hi'): EngineState => ({ phase: { k: 
 export type Input =
   | { kind: 'text'; text: string; source: Source; alternatives?: string[]; via?: 'mic' | 'typed' | 'tap' }
   | { kind: 'audio_error'; error: 'quiet' | 'clipping' | 'noisy' | 'empty' | 'short' | 'unsupported' | 'denied' | 'nomic' | 'hearFailed' }
-  | { kind: 'form'; customerId: string; type: 'add_credit' | 'record_payment'; amount: number; item?: string; mode?: PaymentMode; source: Source; lang: Lang; todoId?: string }
+  | { kind: 'form'; customerId: string; type: 'add_credit' | 'record_payment'; amount: number; item?: string; lines?: Line[]; mode?: PaymentMode; source: Source; lang: Lang; todoId?: string }
   | { kind: 'action'; action: 'send_upi' | 'share_statement' | 'sub_bill'; customerId: string; source: Source; lang: Lang; subId?: string; month?: string } // a button on a customer's page
   | { kind: 'todo'; text: string; source: Source; customerId?: string } // typed into the to-do list: whatever it says is a to-do
   | { kind: 'cancel' };
@@ -227,10 +235,20 @@ const content = (toks: Token[]) => toks.filter((t) => t.src && !PARTICLES.has(t.
 const plain = (toks: Token[]) => toks.map((t) => (hasIndic(t.src) ? t.src : t.raw)).join(' ');
 
 /** Changing the customer invalidates everything that was worked out for the old one. */
+const linesSum = (lines: Line[]) => lines.reduce((x, l) => x + Math.round(l.amount * 100), 0) / 100;
+/** "Doodh ₹100 + Bread ₹50 + ₹50 other". The rest is shown as it is, never given an item name. */
+function linesText(lang: Lang, lines: Line[], amount: number, speech = false): string {
+  const rest = paise(amount - linesSum(lines));
+  const money = (v: number) => (speech ? amountSpeech(lang, v) : formatINR(v));
+  return [...lines.map((l) => `${l.name} ${money(l.amount)}`), ...(rest > 0 ? [`${money(rest)} ${msg(lang, 'notItemised')}`] : [])].join(speech ? ', ' : ' + ');
+}
+const sameName = (w: string | undefined, c: Customer) => !!w && normalizeName(w) === normalizeName(c.name);
 const withCustomer = (d: Draft, customer: Customer): Draft =>
-  ({ ...d, customer, subId: undefined, bigChecked: false, todoId: d.customer?.id === customer.id ? d.todoId : undefined, amount: d.p.type === 'settle_balance' || d.p.all || d.p.half ? undefined : d.amount });
+  // "Kavita 200 udhaar" with Kavita unknown: her name was taken for the item until she was named
+  ({ ...d, customer, ...(sameName(d.item ?? d.p.itemText, customer) ? { item: undefined, p: { ...d.p, itemText: undefined } } : {}), subId: undefined, bigChecked: false, todoId: d.customer?.id === customer.id ? d.todoId : undefined, amount: d.p.type === 'settle_balance' || d.p.all || d.p.half ? undefined : d.amount });
 const withAmount = (d: Draft, a: { value: number; confusable: boolean }): Draft => ({
   ...d, amount: a.value, confusable: a.confusable, bigChecked: false,
+  lines: d.lines && linesSum(d.lines) <= a.value ? d.lines : undefined, // items that add to more than the new amount cannot all be in it
   todoId: a.value === d.amount ? d.todoId : undefined, // only part of it was paid: the to-do stays open
   p: d.p.type === 'settle_balance' ? { ...d.p, type: 'record_payment' } : { ...d.p, all: undefined, half: undefined }, // not the full balance after all
 });
@@ -245,7 +263,7 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
   if (input.kind === 'form') {
     const customer = ctx.customers.find((c) => c.id === input.customerId);
     if (!customer) return done(state, askCustomer(input.lang, ctx));
-    const p: Parsed = { type: input.type, customer: { status: 'resolved', item: customer, score: 1, mention: customer.name }, amount: { value: input.amount }, itemText: input.item || undefined, mode: input.type === 'record_payment' ? input.mode : undefined, heard: '' };
+    const p: Parsed = { type: input.type, customer: { status: 'resolved', item: customer, score: 1, mention: customer.name }, amount: { value: input.amount }, itemText: input.item || undefined, lines: input.type === 'add_credit' && input.lines?.length ? input.lines : undefined, mode: input.type === 'record_payment' ? input.mode : undefined, heard: '' };
     return advance({ ...state, lang: input.lang, failures: 0, queue: [] }, { p, lang: input.lang, source: input.source, customer, todoId: input.todoId }, ctx);
   }
 
@@ -296,6 +314,7 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
   };
   const named = () => whoIs(ctx.customers);
 
+  if (ph.k === 'details') return details(state, ph, input, ctx, { toks, a, amount });
   if (a === 'cancel') return step(state, { kind: 'cancel' }, ctx);
   if (isNewEntry(text, lang, ph, ctx)) return fresh({ ...state, phase: { k: 'idle' }, queue: [] }, { ...input, text: withoutNo(text) }, ctx);
 
@@ -306,6 +325,22 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
       // "aur 100": 100 more than the card says, read back again
       if (toks[0]?.n === 'aur' && amount && d.amount !== undefined && ['add_credit', 'record_payment', 'remove_amount'].includes(d.p.type) && toks.filter((t) => t.src && !PARTICLES.has(t.n)).length <= 3) {
         return advance(state, withAmount(d, { value: paise(d.amount + amount.value), confusable: false }), ctx);
+      }
+      // "100 doodh, 100 bread" on a credit card: what the amount was for
+      if (d.p.type === 'add_credit' && d.amount !== undefined && a !== 'no') {
+        const said = linesOf(shopTokens(text.replace(/[,;+]/g, ' aur '), ctx, detected));
+        const numIdx = new Set(findNumbers(toks).flatMap((x) => Array.from({ length: x.end - x.start }, (_, k) => x.start + k)));
+        const one = !said && amount && content(toks).length && numIdx.size > 0 && findNumbers(toks).length === 1 && !interpret(text, ctx, lang).actions.some((x) => x.customer.status === 'resolved' || x.customer.status === 'ambiguous')
+          ? { lines: [{ name: titleCase(content(toks).filter((t) => !numIdx.has(t.i) && !STOP_ITEM.has(t.n)).map((t) => (hasIndic(t.src) ? t.src : t.raw)).join(' ')), amount: amount.value }] } : undefined;
+        const got = said ?? one;
+        if (got && got.lines.every((l) => l.name)) {
+          const lines = [...(d.lines ?? []), ...got.lines];
+          const sum = linesSum(lines);
+          const total = said?.total ?? d.amount;
+          if (sum <= total) return advance(state, { ...d, amount: total, lines, item: undefined }, ctx);
+          // more than the card: the card's amount was too small, read it back with the items' sum
+          return advance(state, { ...d, amount: sum, lines, item: undefined, bigChecked: false }, ctx);
+        }
       }
       // "nahi, 70" and "haan 70": the new amount is read back, never saved directly
       const yesAnd = a === 'other' && toks.some((t) => YES.has(t.n));
@@ -377,7 +412,7 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
           id: newId('c'), name: flat ? `Flat ${flat}` : titleCase(ph.mention).replace(/ Ji$/, ' ji'),
           flat, aliases: flat ? [`${flat} wale`] : [], createdAt: Date.now(),
         };
-        const r = advance(state, withCustomer(d, customer), { ...ctx, customers: [...ctx.customers, customer] });
+        const r = advance(state, withCustomer({ ...d, madeCustomer: customer.id }, customer), { ...ctx, customers: [...ctx.customers, customer] });
         return { ...r, effects: [{ type: 'customer', customer }, ...r.effects] };
       }
       // a different name is a correction, not a yes
@@ -389,6 +424,7 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
 
     case 'ask_customer': {
       if (picked) return advance(state, withCustomer(d, picked), ctx);
+      if (a === 'yes' || a === 'no') return done(state, askCustomer(lang, ctx)); // "haan" is not a name
       const m = named();
       if (!m) return done(state, askCustomer(lang, ctx));
       return resolveCustomer(state, { ...d, p: { ...d.p, customer: m } }, ctx);
@@ -687,7 +723,17 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
     case 'record_payment': {
       if (p.unsure) return done({ ...state, phase: { k: 'ask_direction', d } }, askDirection(lang, d));
       const credit = p.type === 'add_credit';
-      if (d.item === undefined) d = { ...d, item: p.item?.spoken ?? p.itemText };
+      if (credit && p.lines && d.lines === undefined && d.amount === undefined) {
+        d = { ...d, lines: p.lines };
+        const sum = linesSum(p.lines);
+        // "200 udhaar: 150 doodh, 100 bread": the items add to more than was said. Ask which is right.
+        if (p.total !== undefined && sum > p.total) {
+          const r = askAmountOptions(state, d, [sum, p.total]);
+          const note = (l: Lang) => msg(l, 'itemsMore', { sum: formatINR(sum), said: formatINR(p.total!) });
+          return { ...r, reply: { ...r.reply, text: `${note(lang)} ${r.reply.text}`, en: `${note('en')} ${r.reply.en}`, speech: `${spoken(lang, 'itemsMore', { sum: amountSpeech(lang, sum), said: amountSpeech(lang, p.total) })} ${r.reply.speech ?? ''}` } };
+        }
+      }
+      if (d.item === undefined && !d.lines) d = { ...d, item: p.item?.spoken ?? p.itemText };
       if (!validAmount(d.amount)) d = { ...d, amount: undefined }; // however it was worked out
       if (d.amount === undefined) {
         const options = p.amount.options?.filter(validAmount) ?? [];
@@ -700,8 +746,15 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
       }
       const amt = amtText(d.amount!, d.confusable);
       const sp = { amt: amountSpeech(lang, d.amount!, d.confusable) };
+      if (credit && d.lines?.length) {
+        const r = confirmReply(state, d, 'credit', { who, amt, item: ` — ${linesText(lang, d.lines, d.amount!)}` }, { ...sp, item: `, ${linesText(lang, d.lines, d.amount!, true)}` }, { item: ` — ${linesText('en', d.lines, d.amount!)}` });
+        return r;
+      }
       const shown = [itemWithQty(d), !credit && p.mode ? msg(lang, MODE_KEY[p.mode]) : ''].filter(Boolean).join(', ');
-      return confirmReply(state, d, credit ? 'credit' : 'paid', { who, amt, item: shown ? ` — ${shown}` : '' }, { ...sp, item: shown ? `, ${shown}` : '' });
+      const r = confirmReply(state, d, credit ? 'credit' : 'paid', { who, amt, item: shown ? ` — ${shown}` : '' }, { ...sp, item: shown ? `, ${shown}` : '' });
+      // every credit can say what it was for; a plain yes saves the total as it is
+      if (credit && !shown) r.reply.hint = msg(lang, 'itemsHint');
+      return r;
     }
     case 'settle_balance': {
       const bal = balanceOf(ctx.ledger, c.id);
@@ -999,6 +1052,7 @@ function askAmountOptions(state: EngineState, d: Draft, options: number[]): Resu
 function confirmReply(state: EngineState, d: Draft, key: string, p: Params, sp: Params = {}, ep: Params = {}, direct?: EngineCtx): Result {
   // typed into the to-do list: saved at once. `direct` is only passed for to-dos, never for money.
   if (d.direct && direct) return onYes(state, d, direct);
+  d = d.key ? d : { ...d, key: newId('k') };
   const card = reply(d.lang, 'confirm', key, p, { chips: yesNo(d.lang) }, sp, ep);
   return done({ ...state, phase: { k: 'confirm', d }, card }, { ...card });
 }
@@ -1033,6 +1087,12 @@ function onYes(state: EngineState, d: Draft, ctx: EngineCtx): Result {
   }
   const r = isShare ? reply(lang, 'ok', 'sharing', {}, { share: d.customer!.id })
     : reply(lang, 'ok', 'done', {}, { savedIds: effects.map(effectId).filter((x): x is string => !!x) });
+  // a new customer: ask for a nickname, the place and the phone now, so they are not forgotten
+  const made = effects.flatMap((e) => (e.type === 'customer' ? [e.customer] : []))[0] ?? (d.madeCustomer && d.customer?.id === d.madeCustomer ? d.customer : undefined);
+  if (made && !state.queue.length && !d.direct && !ctx.locked) { // a helper on a locked phone does not teach names
+    const at = nextDetail(made);
+    if (at) return withDetail({ ...state, phase: { k: 'idle' } }, d, made, at, r, effects);
+  }
   return next({ ...state, phase: { k: 'idle' } }, r, effects, ctx);
 }
 
@@ -1051,13 +1111,92 @@ function next(state: EngineState, r: Reply, effects: Effect[], ctx: EngineCtx): 
   return { ...nr, effects: [...effects, ...nr.effects] };
 }
 
+/** The first detail of a new customer that is still missing. */
+function nextDetail(c: Customer, after?: DetailStep): Exclude<DetailStep, 'nick_taken'> | undefined {
+  const order = ['nick', 'place', 'phone'] as const;
+  const from = after ? order.indexOf(after === 'nick_taken' ? 'nick' : after) + 1 : 0;
+  return order.slice(from).find((x) => (x === 'place' ? !hasAddress(c) : x === 'phone' ? !c.phone : true));
+}
+const DETAIL_KEY: Record<Exclude<DetailStep, 'nick_taken'>, string> = { nick: 'moreNick', place: 'morePlace', phone: 'morePhone' };
+const detailChips = (lang: Lang): Chip[] => [{ label: bi(lang, 'stepSkip'), value: '+skip' }, { label: bi(lang, 'stepDone'), value: '+done', kind: 'no' }];
+
+/** Ask for one detail. `before` (the "Done." of the save) is said first. */
+function withDetail(state: EngineState, d: Draft, c: Customer, at: Exclude<DetailStep, 'nick_taken'>, before?: Reply, effects: Effect[] = []): Result {
+  const q = reply(d.lang, 'ask', DETAIL_KEY[at], { who: c.name }, { chips: detailChips(d.lang) });
+  if (before) {
+    q.text = `${before.text} ${q.text}`;
+    q.en = `${before.en} ${q.en}`;
+    q.speech = `${before.speech ?? ''} ${q.speech ?? ''}`;
+    q.savedIds = before.savedIds;
+  }
+  return done({ ...state, phase: { k: 'details', d: { ...d, customer: c }, cid: c.id, at } }, q, effects);
+}
+
+const STOP_ITEM = ns('ka ki ke ko rupaye rupay rs rupees aur and ka bhi');
+const FINISH = ns('bas done baad later enough khatam hogaya');
+const SKIP = ns('skip aage next pata maloom malum');
+const STOP_WORDS = ns('naam bulate bolte kehte kahte kahiye bolo boliye likho uska unka iska inka hai hain ko ka ki ke se ji');
+
+function details(state: EngineState, ph: Extract<Phase, { k: 'details' }>, input: Extract<Input, { kind: 'text' }>, ctx: EngineCtx, h: { toks: Token[]; a: Answer; amount?: { value: number } }): Result {
+  const { d } = ph;
+  const lang = d.lang;
+  const text = input.text.trim();
+  const c = ctx.customers.find((x) => x.id === ph.cid);
+  const end = (key = 'moreSaved') => done({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', key, { who: c?.name ?? '' }));
+  if (!c || ctx.locked) return end('done');
+  const said = (key: string) => ORDER.some((l) => msg(l, key).toLowerCase() === text.toLowerCase());
+  const w = h.toks.map((t) => t.n);
+  const onward = (eff: Effect[] = [], updated: Customer = c): Result => {
+    const at = nextDetail(updated, ph.at);
+    if (!at) return { ...end(), effects: eff };
+    return withDetail(state, d, updated, at, undefined, eff);
+  };
+  if (text === '+done' || said('stepDone') || (w.length <= 3 && w.some((t) => FINISH.has(t))) || h.a === 'cancel') return end();
+  if (ph.at === 'nick_taken') {
+    if (h.a === 'yes') return onward([{ type: 'alias', customerId: c.id, alias: ph.nick! }], { ...c, aliases: [...c.aliases, ph.nick!] });
+    if (h.a === 'no' || text === '+skip') return onward();
+    return done(state, askYesNo(lang));
+  }
+  if (text === '+skip' || said('stepSkip') || h.a === 'no' || (w.length <= 3 && w.some((t) => SKIP.has(t)))) return onward();
+
+  // the phone number is just digits, which would also read as an amount
+  if (ph.at === 'phone') {
+    const digits = text.replace(/[\s\-()]/g, '').replace(/^\+?91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+    if (/^[6-9]\d{9}$/.test(digits)) return onward([{ type: 'customer_info', customerId: c.id, change: { phone: digits } }], { ...c, phone: digits });
+  }
+  // something else entirely ("Ramesh 100 udhaar"): the details wait, the new sentence is handled
+  const p = interpret(text, ctx, lang).actions[0];
+  if (p && (!MONEY.includes(p.type) || ['resolved', 'guess', 'ambiguous'].includes(p.customer.status))) return fresh({ ...state, phase: { k: 'idle' }, queue: [] }, input, ctx);
+
+  if (ph.at === 'phone') return done(state, reply(lang, 'ask', 'badPhone', {}, { chips: detailChips(lang) }));
+  if (ph.at === 'place') {
+    const acc = parseAccount(text.split(',').map((x) => shopTokens(x, ctx, lang)), (n) => PARTICLES.has(n)).account;
+    const number = /^\s*[a-z]?-?\d{1,5}\s*$/i.test(text) ? tidyFlat(text) : undefined;
+    const where = { flat: number ?? acc.flat, building: acc.building, place: acc.place, landmark: acc.landmark };
+    if (!hasAddress(where)) where.building = acc.name ?? (text || undefined);
+    const change = Object.fromEntries(Object.entries(where).filter(([, v]) => v)) as Partial<Customer>;
+    return onward([{ type: 'customer_info', customerId: c.id, change }], { ...c, ...change });
+  }
+  // the nickname: the words that are not "his name is" and the like
+  const nick = titleCase(h.toks.filter((t) => t.src && !STOP_WORDS.has(t.n)).map((t) => (hasIndic(t.src) ? t.src : t.raw)).join(' ').trim());
+  if (!nick || nick.length > 30) return withDetail(state, d, c, 'nick');
+  const key = normalizeName(nick);
+  if (c.aliases.some((x) => normalizeName(x) === key) || normalizeName(c.name) === key) return onward();
+  const other = ctx.customers.find((x) => x.id !== c.id && (normalizeName(x.name) === key || x.aliases.some((y) => normalizeName(y) === key)));
+  if (other) {
+    // never taken away from the other customer; both keep it only if the shopkeeper says so
+    return done({ ...state, phase: { ...ph, at: 'nick_taken', nick } }, reply(lang, 'ask', 'nickTaken', { nick, other: other.name, who: c.name }, { chips: yesNo(lang) }));
+  }
+  return onward([{ type: 'alias', customerId: c.id, alias: nick }], { ...c, aliases: [...c.aliases, nick] });
+}
+
 const effectId = (e: Effect): string | undefined =>
   e.type === 'ledger' ? e.entry.id : e.type === 'task' ? e.task.id : e.type === 'order' ? e.order.id : e.type === 'pause' ? e.pause.id : e.type === 'subscription' ? e.next.change?.id : e.type === 'purchase' ? e.purchase.id : undefined;
 
 function toEffects(d: Draft, ctx: EngineCtx): Effect[] {
   const p = d.p;
   const now = Date.now();
-  const base = { ts: now, source: d.source, heard: p.heard, ...(d.confirmedBy ? { confirmed: { by: d.confirmedBy, at: now } } : {}) };
+  const base = { ts: now, source: d.source, heard: p.heard, ...(d.key ? { key: d.key } : {}), ...(d.confirmedBy ? { confirmed: { by: d.confirmedBy, at: now } } : {}) };
   const c = d.customer;
   switch (p.type) {
     case 'open_account':
@@ -1066,7 +1205,7 @@ function toEffects(d: Draft, ctx: EngineCtx): Effect[] {
         ...(d.amount === undefined ? [] : [{ type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: p.paid ? 'payment' : 'credit', delta: p.paid ? -d.amount : d.amount, ...base } } as Effect]),
       ];
     case 'add_credit':
-      return [{ type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'credit', delta: d.amount!, item: itemWithQty(d), ...base } }];
+      return [{ type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'credit', delta: d.amount!, item: d.lines?.length ? d.lines.map((l) => l.name).join(', ') : itemWithQty(d), ...(d.lines?.length ? { items: d.lines } : {}), ...base } }];
     case 'record_payment':
       return [
         { type: 'ledger', entry: { id: newId('e'), customerId: c!.id, kind: 'payment', delta: -d.amount!, item: itemWithQty(d), todoId: d.todoId, mode: p.mode, ...base } },

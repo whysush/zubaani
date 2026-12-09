@@ -136,8 +136,10 @@ const ADDRESS = [['flat', 'flatNo'], ['building', 'building'], ['place', 'area']
 function CustomerForm({ customer, done }: { customer?: Customer; done: () => void }) {
   const { t } = useT();
   const shop = useShop();
-  const [v, setV] = useState({ name: customer?.name ?? '', flat: customer?.flat ?? '', building: customer?.building ?? '', place: customer?.place ?? '', landmark: customer?.landmark ?? '', phone: customer?.phone ?? '' });
+  const [v, setV] = useState({ name: customer?.name ?? '', flat: customer?.flat ?? '', building: customer?.building ?? '', place: customer?.place ?? '', landmark: customer?.landmark ?? '', phone: customer?.phone ?? '', nick: '' });
   const clean = { name: v.name.trim(), flat: v.flat.trim().toUpperCase() || undefined, building: v.building.trim() || undefined, place: v.place.trim() || undefined, landmark: v.landmark.trim() || undefined, phone: v.phone.trim() || undefined };
+  // new customers: the names people really use ("Pappu, 302 wale"), so they can be found by voice
+  const nicks = [...new Set(v.nick.split(',').map((x) => x.trim()).filter((x) => x && normalizeName(x) !== normalizeName(clean.name)))];
   const phoneOk = !clean.phone || !!waNumber(clean.phone);
   // two people who look exactly the same could never be told apart when charging one of them
   const same = !!clean.name && shop.customers.some((c) => c.id !== customer?.id &&
@@ -149,7 +151,7 @@ function CustomerForm({ customer, done }: { customer?: Customer; done: () => voi
         e.preventDefault();
         if (!clean.name || same || !phoneOk) return;
         if (customer) store.editCustomer(customer.id, clean);
-        else store.addCustomer({ id: newId('c'), ...clean, aliases: [], createdAt: Date.now() });
+        else store.addCustomer({ id: newId('c'), ...clean, aliases: nicks, createdAt: Date.now() });
         done();
       }}
     >
@@ -165,7 +167,11 @@ function CustomerForm({ customer, done }: { customer?: Customer; done: () => voi
         <input id={id} data-testid="c-phone" type="tel" inputMode="tel" autoComplete="off" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} className="field" />
       )}</Field>
       {same && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{t('samePerson')}</div>}
-      {customer && <Nicknames id={customer.id} />}
+      {customer ? <Nicknames id={customer.id} /> : (
+        <Field label={<T k="nicknames" />}>{(id) => (
+          <input id={id} data-testid="c-nick" value={v.nick} maxLength={80} dir="auto" autoComplete="off" placeholder="Pappu, 302 wale" onChange={(e) => setV({ ...v, nick: e.target.value })} className="field" />
+        )}</Field>
+      )}
       <div className="grid grid-cols-2 gap-2 pt-1">
         <button type="button" onClick={done} className="btn-line"><span><T k="close" /></span></button>
         <button disabled={!clean.name || same || !phoneOk} className="btn-main"><span><T k="save" /></span></button>
@@ -184,7 +190,17 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
   const gone = useMemo(() => reversedIds(shop.ledger), [shop.ledger]);
   const c = shop.customers.find((x) => x.id === id);
   if (!c) return null;
-  const entries = shop.ledger.filter((e) => e.customerId === id).slice().reverse();
+  const mine = shop.ledger.filter((e) => e.customerId === id);
+  const entries = mine.slice().reverse();
+  // the balance after each entry, and what was given and paid back in all (reversed pairs left out)
+  const after = new Map<string, number>();
+  let run = 0, given = 0, paidBack = 0;
+  for (const e of mine) {
+    run = Math.round((run + e.delta) * 100) / 100;
+    after.set(e.id, run);
+    if (gone.has(e.id) || e.kind === 'reversal') continue;
+    if (e.delta > 0) given += e.delta; else paidBack -= e.delta;
+  }
   const bal = balanceOf(shop.ledger, id);
   const subs = shop.subscriptions.filter((s) => isActive(s) && s.customerId === id);
   const where = placeText(c, 'Flat');
@@ -216,6 +232,7 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
             <span className={`text-3xl font-bold tabular-nums ${owedColor(bal)}`}>{formatINR(bal)}</span>
             <span className="text-muted"><T k="due" /></span>
           </div>
+          {mine.length > 0 && <div data-testid="totals" className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted"><span>{t('givenTotal', { amt: formatINR(given) })}</span><span>{t('paidTotal', { amt: formatINR(paidBack) })}</span></div>}
           {subs.map((s) => <div key={s.id} className="mt-1 text-sm text-muted">{withAmount(s)} · {howOften('en', s)}{s.pauses.length ? ` · paused ${s.pauses.map(pauseText).join(', ')}` : ''}</div>)}
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button data-testid="add-credit" onClick={() => setKind('add_credit')} className="btn-soft"><span><T k="kCredit" below /></span></button>
@@ -235,23 +252,37 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
         <Title><T k="history" /></Title>
         <ul className="card divide-y divide-line">
           {entries.length === 0 && <li className="px-4 py-6 text-center text-muted">{t('none')}</li>}
-          {entries.slice(0, MAX_ROWS).map((e) => <EntryRow key={e.id} e={e} reversed={gone.has(e.id)} />)}
+          {entries.slice(0, MAX_ROWS).map((e) => <EntryRow key={e.id} e={e} reversed={gone.has(e.id)} after={after.get(e.id)} />)}
         </ul>
       </div>
     </div>
   );
 }
 
-function EntryRow({ e, reversed }: { e: LedgerEntry; reversed: boolean }) {
+/** One line of the khata: what kind it is, when, what it was for, and the balance after it. */
+function EntryRow({ e, reversed, after }: { e: LedgerEntry; reversed: boolean; after?: number }) {
   const heard = useHeard();
   const { t } = useT();
   const kind = t(kindKey(e));
+  const items = e.items ?? [];
+  const rest = items.length ? Math.round((e.delta - items.reduce((x, l) => x + l.amount, 0)) * 100) / 100 : 0;
+  const badge = e.kind === 'credit' ? 'bg-ink text-white' : e.kind === 'reversal' ? 'border border-dashed border-line text-muted' : 'border border-ink text-ink';
   return (
-    <li className="flex items-start justify-between gap-3 px-4 py-3">
-      <div className={`min-w-0 ${reversed ? 'text-muted line-through' : ''}`}>
-        <div className="break-words font-medium">{e.item ?? kind} {e.source === 'lock' && <Icon name="lock" size={14} className="inline text-muted" />}</div>
-        <div className="text-sm text-muted">{e.item ? `${kind} · ` : ''}<bdi dir="ltr">{when(e.ts)}</bdi></div>
-        {e.heard && <div className="break-words text-sm text-muted">“{heard(e.heard)}”</div>}
+    <li data-testid="entry" className="flex items-start justify-between gap-3 px-4 py-3">
+      <div className={`min-w-0 flex-1 ${reversed ? 'text-muted line-through' : ''}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span data-testid="entry-kind" className={`rounded-full px-2 py-0.5 text-xs font-semibold ${badge}`}>{kind}</span>
+          <bdi dir="ltr" className="text-xs text-muted">{when(e.ts)}</bdi>
+          {e.source === 'lock' && <Icon name="lock" size={14} className="text-muted" />}
+        </div>
+        {items.length ? (
+          <ul data-testid="entry-items" className="mt-1 space-y-0.5 text-sm">
+            {items.map((l, i) => <li key={i} className="flex justify-between gap-3"><bdi className="break-words">{l.name}</bdi><span dir="ltr" className="tabular-nums text-muted">{formatINR(l.amount)}</span></li>)}
+            {rest > 0 && <li className="flex justify-between gap-3 text-muted"><span>{t('notItemised')}</span><span dir="ltr" className="tabular-nums">{formatINR(rest)}</span></li>}
+          </ul>
+        ) : e.item ? <div className="mt-0.5 break-words font-medium">{e.item}</div> : null}
+        {e.heard && <div className="mt-0.5 break-words text-sm text-muted">“{heard(e.heard)}”</div>}
+        {after !== undefined && <div data-testid="after" className="mt-0.5 text-xs text-muted">{t('balAfter', { amt: formatINR(after) })}</div>}
       </div>
       <div className="flex shrink-0 flex-col items-end">
         <div dir="ltr" data-testid="delta" className={`font-semibold tabular-nums ${reversed ? 'text-muted line-through' : e.delta > 0 ? 'text-red-700' : 'text-ink'}`}>{e.delta > 0 ? '+' : '−'}{formatINR(Math.abs(e.delta))}</div>

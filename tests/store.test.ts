@@ -164,3 +164,20 @@ test('a damaged to-do never makes the book unreadable', () => {
   assert.equal(s?.customers.length, 5);
   assert.deepEqual(s?.tasks.map((t) => [t.text, t.tags, t.steps?.length, t.days, t.every, t.notes, t.collect]), [['fine', undefined, 1, [3], undefined, undefined, undefined]]);
 });
+test('one card is saved once: the same key twice is refused, a new card or a reversal is not', async () => {
+  const { makeCtx, talk } = await import('./helpers');
+  store.reset();
+  const ctx = makeCtx('en');
+  const r = talk(ctx, 'Pappu 200 udhaar', 'yes');
+  const e = r.effects.find((x) => x.type === 'ledger')!;
+  assert.ok(e.type === 'ledger' && e.entry.key, 'a confirmed entry carries its card key');
+  const before = balanceOf(store.get().ledger, 'c5');
+  store.apply(r.effects);
+  store.apply(r.effects.map((x) => (x.type === 'ledger' ? { ...x, entry: { ...x.entry, id: 'again' } } : x)));
+  assert.equal(balanceOf(store.get().ledger, 'c5'), before + 200, 'saved once, not twice');
+  store.reverseEntry(e.type === 'ledger' ? e.entry.id : '', 'app');
+  assert.equal(balanceOf(store.get().ledger, 'c5'), before, 'the reversal is not taken for a repeat');
+  const two = talk(makeCtx('en'), 'Pappu 200 udhaar', 'yes');
+  const k2 = two.effects.find((x) => x.type === 'ledger');
+  assert.ok(k2?.type === 'ledger' && e.type === 'ledger' && k2.entry.key !== e.entry.key, 'a second card has its own key');
+});

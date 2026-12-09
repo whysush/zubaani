@@ -9,6 +9,7 @@ import { langInfo } from '../core/lang/langs';
 import { speechSupported } from '../voice/mic';
 import { stopSpeaking } from '../voice/speak';
 import { placeText } from '../core/place';
+import { formatINR } from '../core/numbers';
 import { Field, Icon } from './kit';
 import { useHeard } from '../useHeard';
 
@@ -207,10 +208,12 @@ export function AssistantCard({ source }: { source: Source }) {
       {r && (
         <>
           {r.heard && <div className="mb-1 break-words pe-9 text-sm text-muted">{t('heardLabel')}: “<bdi data-testid="heard">{heard(r.heard)}</bdi>”</div>}
+          {r.heard && (a.heardBy === 'browser' || a.heardBy === 'cloud') && <div data-testid="heard-online" className="mb-1 pe-9 text-xs text-muted">⚠ {t('heardOnline')}</div>}
           <div role="status" aria-live="polite" className={tone === 'confirm' ? '' : 'pe-9'}>
             <div className="text-xl font-semibold leading-snug">{r.en}</div>
             {r.text !== r.en && <div lang={langInfo(r.lang).bcp47} dir={langInfo(r.lang).rtl ? 'rtl' : 'ltr'} className="mt-1 text-base leading-snug text-muted">({r.text})</div>}
           </div>
+          {r.hint && tone === 'confirm' && <div data-testid="card-hint" className="mt-2 text-sm text-muted">{r.hint}</div>}
           {others.length > 0 && (
             <div className={others.some((c) => /^[@#]/.test(c.value)) ? 'mt-3 space-y-2' : 'mt-3 flex flex-wrap gap-2'}>
               {others.map((c) => /^[@#]/.test(c.value) ? (
@@ -260,14 +263,21 @@ export function EntryForm({ customerId, kind, source, done }: { customerId: stri
   const [amount, setAmount] = useState('');
   const [item, setItem] = useState('');
   const [mode, setMode] = useState<PaymentMode | ''>('');
+  // what a credit was for: "Doodh 100, Bread 100". The rest of the amount stays "not itemised".
+  const [rows, setRows] = useState<{ name: string; amount: string }[]>([]);
+  const lines = kind === 'add_credit' ? rows.filter((r) => r.name.trim() && Number(r.amount) > 0).map((r) => ({ name: r.name.trim(), amount: Number(r.amount) })) : [];
+  const sum = lines.reduce((x, l) => x + Math.round(l.amount * 100), 0) / 100;
+  const total = Number(amount) > 0 ? Number(amount) : sum;
+  const over = sum > total;
+  const money = (v: string) => v.replace(/[^\d.]/g, '').replace(/^(\d{0,9}(?:\.\d{0,2})?).*$/, '$1');
   return (
     <form
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!customerId || !(Number(amount) > 0)) return;
+        if (!customerId || !(total > 0) || over) return;
         // the chosen customer is passed on as it is, so two people with one name are never mixed up
-        a.raw({ kind: 'form', customerId, type: kind, amount: Number(amount), item: item.trim(), mode: mode || undefined, source, lang });
+        a.raw({ kind: 'form', customerId, type: kind, amount: total, item: lines.length ? '' : item.trim(), lines, mode: mode || undefined, source, lang });
         done?.();
       }}
     >
@@ -275,9 +285,28 @@ export function EntryForm({ customerId, kind, source, done }: { customerId: stri
         <input id={id} inputMode="decimal" value={amount} autoComplete="off" className="field text-lg font-semibold"
           onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').replace(/^(\d{0,9}(?:\.\d{0,2})?).*$/, '$1'))} />
       )}</Field>
-      <Field label={t('reason')}>{(id) => (
-        <input id={id} data-testid="reason" value={item} maxLength={80} dir="auto" autoComplete="off" onChange={(e) => setItem(e.target.value)} className="field" />
-      )}</Field>
+      {!lines.length && (
+        <Field label={t('reason')}>{(id) => (
+          <input id={id} data-testid="reason" value={item} maxLength={80} dir="auto" autoComplete="off" onChange={(e) => setItem(e.target.value)} className="field" />
+        )}</Field>
+      )}
+      {kind === 'add_credit' && (
+        <fieldset data-testid="item-rows" className="space-y-2">
+          {rows.length > 0 && <legend className="mb-1 text-sm font-medium text-muted">{t('itemsLabel')}</legend>}
+          {rows.map((r, i) => (
+            <div key={i} className="flex gap-2">
+              <input aria-label={t('itemName')} placeholder={t('itemName')} data-testid="item-name" value={r.name} maxLength={40} dir="auto" autoComplete="off" className="field min-w-0 flex-1"
+                onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+              <input aria-label={`${t('itemName')} ₹`} placeholder="₹" data-testid="item-amount" inputMode="decimal" value={r.amount} autoComplete="off" className="field w-24 shrink-0 tabular-nums"
+                onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: money(e.target.value) } : x)))} />
+              <button type="button" aria-label={t('remove')} onClick={() => setRows(rows.filter((_, j) => j !== i))} className="grid h-11 w-11 shrink-0 place-items-center text-muted"><Icon name="close" size={16} /></button>
+            </div>
+          ))}
+          {lines.length > 0 && !over && total > sum && <div className="text-sm text-muted">{formatINR(Math.round((total - sum) * 100) / 100)} {t('notItemised')}</div>}
+          {over && <div role="alert" className="text-sm text-red-700">{t('itemsOver', { sum: formatINR(sum) })}</div>}
+          <button type="button" data-testid="add-item" onClick={() => setRows([...rows, { name: '', amount: '' }])} className="btn-line w-full">+ {t('addItem')}</button>
+        </fieldset>
+      )}
       {kind === 'record_payment' && (
         <div role="radiogroup" aria-label={t('payMode')} className="grid grid-cols-3 gap-1">
           {(['cash', 'upi', 'card'] as const).map((m) => (
@@ -286,7 +315,7 @@ export function EntryForm({ customerId, kind, source, done }: { customerId: stri
           ))}
         </div>
       )}
-      <button disabled={!(Number(amount) > 0)} className="btn-main w-full">{t('go')}</button>
+      <button disabled={!(total > 0) || over} className="btn-main w-full">{t('go')}</button>
     </form>
   );
 }

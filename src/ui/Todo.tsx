@@ -8,7 +8,7 @@ import { dayName, formatDue, repeatText } from '../core/lang/format';
 import { formatINR } from '../core/numbers';
 import { newId } from '../core/ledger';
 import { howOften, isActive, withAmount } from '../core/deliveries';
-import { StockSection } from './Stock';
+import { FestivalSection, StockSection } from './Stock';
 import { Category, categoryOf, firstOn, isLate } from '../core/todo';
 import { matchesSearch } from '../core/search';
 import { phonetic } from '../core/match';
@@ -163,6 +163,7 @@ export function TodoTab() {
         </section>
       )}
 
+      {plain && <FestivalSection />}
       {plain && <StockSection />}
       {plain && shop.subscriptions.some(isActive) && (
         <section>
@@ -225,19 +226,25 @@ function TodoRow({ task: x, late, now, edit }: { task: Task; late: boolean; now:
   const { lang } = useT();
   const who = shop.customers.find((c) => c.id === x.customerId)?.name ?? shop.suppliers.find((s) => s.id === x.supplierId)?.name;
   const steps = x.steps ?? [];
+  // what kind of to-do this is, said the same way every time
+  const cat = categoryOf(x);
+  const kindKey = { calls: 'fCalls', money: 'fMoney', deliveries: 'deliveries', other: 'tReminder' }[cat];
   return (
-    <li>
+    <li data-testid="todo" data-kind={cat}>
       <div className="flex items-start">
         <Tick done={false} label={x.text} toggle={() => store.setTask(x.id, 'done')} />
         <button onClick={edit} className="min-w-0 flex-1 py-3 pe-4 text-start">
-          <span className="block break-words font-medium">{x.kind === 'delivery' && who ? `${who}: ${x.text}` : x.text}</span>
+          <span className="mb-0.5 flex flex-wrap items-center gap-2">
+            <span data-testid="todo-kind" className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cat === 'money' ? 'bg-ink text-white' : 'border border-ink text-ink'}`}><T k={kindKey} soft="opacity-70" />{cat === 'money' && x.collect ? ` ${formatINR(x.collect)}` : ''}</span>
+            {who && <span data-testid="todo-who" className="text-sm text-muted"><T k="forWho" p={{ who }} /></span>}
+          </span>
+          <span className="block break-words font-medium">{x.text}</span>
           {x.notes && <span className="mt-0.5 line-clamp-2 block whitespace-pre-line break-words text-sm text-muted">{x.notes}</span>}
           <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted empty:hidden">
             {x.urgent && <span className="flex items-center gap-1 font-medium text-ink"><Icon name="flag" size={14} /><T k="urgent" /></span>}
             {x.dueAt && <span className={`flex items-center gap-1 ${late ? 'text-red-700' : ''}`}><Icon name="clock" size={14} />{formatDue('en', x.dueAt, !!x.hasTime, now).replace(/^./, (c) => c.toUpperCase())}</span>}
             {x.repeat && <span className="flex items-center gap-1"><Icon name="repeat" size={14} /><span><Both text={(l) => repeatText(l, x)} /></span></span>}
             {steps.length > 0 && <span>{steps.filter((p) => p.done).length}/{steps.length}</span>}
-            {x.kind === 'delivery' ? <span><T k="deliveries" /></span> : who && !x.text.includes(who) && <span>{who}</span>}
             {x.tags?.map((g) => <bdi key={g}>#{g}</bdi>)}
             {x.source === 'lock' && <Icon name="lock" size={14} />}
           </span>

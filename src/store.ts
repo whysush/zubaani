@@ -221,7 +221,10 @@ function kindOf(s: ShopData, id: string): UndoTarget['kind'] {
 
 function applyOne(s: ShopData, e: Effect): ShopData {
   switch (e.type) {
-    case 'ledger': return { ...s, ledger: [...s.ledger, e.entry] };
+    case 'ledger':
+      // the same card saved twice (a double tap, a repeated yes) must not charge twice
+      if (e.entry.key && s.ledger.some((x) => x.key === e.entry.key && x.customerId === e.entry.customerId)) return s;
+      return { ...s, ledger: [...s.ledger, e.entry] };
     case 'task': return { ...s, tasks: [...s.tasks, e.task] };
     case 'order': return { ...s, orders: [...s.orders, e.order] };
     case 'customer': return { ...s, customers: [...s.customers, e.customer] };
@@ -232,6 +235,11 @@ function applyOne(s: ShopData, e: Effect): ShopData {
     case 'subscription':
       return { ...s, subscriptions: s.subscriptions.some((x) => x.id === e.next.id) ? s.subscriptions.map((x) => (x.id === e.next.id ? e.next : x)) : [...s.subscriptions, e.next] };
     case 'purchase': return { ...s, purchases: [...(s.purchases ?? []), e.purchase] };
+    case 'customer_info': {
+      const c = s.customers.find((x) => x.id === e.customerId);
+      if (!c) return s;
+      return { ...s, customers: s.customers.map((x) => (x.id === e.customerId ? { ...x, ...e.change } : x)) };
+    }
     case 'alias': {
       const c = s.customers.find((x) => x.id === e.customerId);
       if (!c || c.aliases.includes(e.alias)) return s;

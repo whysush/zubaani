@@ -57,6 +57,8 @@ export interface Parsed {
   targets?: OpenItem[];       // the to-do to complete, remove or move (several: ask which)
   unit?: string;
   items?: { item: string; qty?: number; unit?: string }[]; // "buy milk, eggs and bread"
+  lines?: Line[];             // what one credit was for: "100 ka doodh aur 100 ki bread"
+  total?: number;             // the total said with those lines ("200 udhaar: 100 doodh, 100 bread"), if any
   view?: boolean;             // "khata dikhao"
   half?: boolean;             // "aadha chuka diya": half of what they owe
   all?: boolean;              // "poora hata do": everything they owe
@@ -161,6 +163,52 @@ const RX = {
 const has = (nt: string, list: string[]) => list.some((p) => nt.includes(p));
 
 // ---------------- main ----------------
+/** One part of a credit: "Doodh ₹100". */
+export interface Line { name: string; amount: number }
+const TOTAL_WORDS = set('total kul milake milakar sab sabka');
+const AND_WORDS = set('aur and or tatha');
+
+/**
+ * What one credit was for. "100 ka doodh aur 100 ki bread", "doodh 100, bread 50",
+ * "200 udhaar: 100 doodh, 100 bread". A number before a unit ("2 kilo atta 120") is part
+ * of the item. Nothing is made up: a number with no item next to it is the total, and
+ * words with no number are not a line.
+ */
+export function linesOf(toks: Token[], skip: Set<number> = new Set()): { lines: Line[]; total?: number } | undefined {
+  const all = findNumbers(toks, skip);
+  const isQty = (x: NumberSpan) => !!toks[x.end] && UNITS.has(toks[x.end].n);
+  const spans = all.filter((x) => !isQty(x) && !(x.start > 0 && FLAT_BEFORE.has(toks[x.start - 1].n)) && !(toks[x.end] && FLAT_AFTER.has(toks[x.end].n) && toks[x.end].n !== 'no'));
+  if (spans.length < 2) return undefined;
+  const isNum = new Set(spans.flatMap((x) => Array.from({ length: x.end - x.start }, (_, k) => x.start + k)));
+  // a quantity like "2 kilo" stays with its item
+  const qty = new Set(all.filter(isQty).flatMap((x) => Array.from({ length: x.end - x.start + 1 }, (_, k) => x.start + k)));
+  const wordAt = (i: number) => !skip.has(i) && !isNum.has(i) && (qty.has(i) || (!STOP.has(toks[i].n) && !TOTAL_WORDS.has(toks[i].n) && /\p{L}/u.test(toks[i].src || toks[i].raw)));
+  const said = (from: number, to: number) => toks.slice(from, to).filter((t) => wordAt(t.i)).map((t) => (hasIndic(t.src) ? t.src : t.raw)).join(' ');
+  const lines: Line[] = [];
+  let total: number | undefined;
+  const add = (sp: NumberSpan, words: string) => {
+    const saysTotal = toks.slice(Math.max(0, sp.start - 2), sp.end + 2).some((t) => TOTAL_WORDS.has(t.n));
+    if (!words || saysTotal) { if (total === undefined && !lines.length) total = sp.value; else lines.push({ name: '', amount: sp.value }); return; }
+    lines.push({ name: titleCase(words), amount: sp.value });
+  };
+  // parts joined by "aur" / "and" / a comma: one amount and its item in each
+  const cuts = [-1, ...toks.flatMap((t) => (AND_WORDS.has(t.n) ? [t.i] : [])), toks.length];
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const from = cuts[k] + 1, to = cuts[k + 1];
+    const inPart = spans.filter((x) => x.start >= from && x.end <= to);
+    if (inPart.length === 1) { add(inPart[0], said(from, to)); continue; }
+    if (!inPart.length) continue;
+    // "100 doodh 100 bread" or "doodh 100 bread 50": the order of the first item and amount decides
+    const firstWord = toks.slice(from, to).findIndex((t) => wordAt(t.i) && !qty.has(t.i));
+    const numberFirst = firstWord === -1 || from + firstWord > inPart[0].start;
+    inPart.forEach((sp, j) => add(sp, numberFirst ? said(sp.end, inPart[j + 1]?.start ?? to) : said(j ? inPart[j - 1].end : from, sp.start)));
+  }
+  // a number left without an item is never turned into one
+  if (lines.some((l) => !l.name || !(l.amount > 0))) return undefined;
+  if (lines.length < 2 && !(lines.length === 1 && total !== undefined)) return undefined;
+  return { lines, total };
+}
+
 export function interpret(text: string, ctx: Ctx, hint?: Lang): Interpretation {
   const heard = text.trim();
   const { lang, unsupported } = detectLang(heard, ctx.preferred, hint);
@@ -168,6 +216,9 @@ export function interpret(text: string, ctx: Ctx, hint?: Lang): Interpretation {
 
   const opened = openAccounts(heard, ctx, lang);
   if (opened) return { heard, lang, otherLanguage: false, actions: opened };
+
+  const bought = creditWithLines(heard, ctx, lang);
+  if (bought) return { heard, lang, otherLanguage: false, actions: [bought] };
 
   // Two tasks in one sentence? Split, and keep the split only if every part stands on its own.
   const parts = heard.split(splitter(lang)).map((s) => s.trim()).filter(Boolean);
@@ -194,6 +245,29 @@ export function interpret(text: string, ctx: Ctx, hint?: Lang): Interpretation {
     if (account.name && (account.flat || account.building)) return { heard, lang, otherLanguage: false, actions: [accountAction([heard], ctx, lang)] };
   }
   return { heard, lang, otherLanguage: false, actions: one ? [one] : [] };
+}
+
+/** "Pappu ke khate mein 100 ka doodh aur 100 ki bread": one credit with two lines, not two entries. */
+function creditWithLines(heard: string, ctx: Ctx, lang: Lang): Parsed | undefined {
+  // a spoken credit with its items is short; long or odd text is not worth the extra passes
+  if (heard.length > 240 || heard.split(splitter(lang)).length > 8) return undefined;
+  const one = interpretOne(heard.replace(/[,;+]/g, ' aur '), ctx, lang);
+  if (one?.type !== 'add_credit' || one.half || one.all) return undefined;
+  const toks = shopTokens(heard.replace(/[,;+]/g, ' aur '), ctx, lang);
+  // the customer's own words are not an item
+  const who = one.customer.status === 'resolved' || one.customer.status === 'guess' ? one.customer.item : undefined;
+  const names = new Set(who ? [who.name, ...who.aliases, who.flat ?? ''].flatMap((x) => x.split(/\s+/)).map((x) => norm(x.toLowerCase())).filter(Boolean) : []);
+  const mention = 'mention' in one.customer ? one.customer.mention : '';
+  mention.split(/\s+/).forEach((x) => x && names.add(norm(toRoman(x).toLowerCase())));
+  const skip = new Set(toks.filter((t) => names.has(t.n) || (who?.flat && t.raw === who.flat.toLowerCase())).map((t) => t.i));
+  // two customers in one sentence are two entries
+  const parts = heard.split(splitter(lang)).map((x) => interpretOne(x, ctx, lang));
+  const ids = new Set(parts.flatMap((a) => (a && (a.customer.status === 'resolved' || a.customer.status === 'guess') ? [a.customer.item.id] : [])));
+  if (ids.size > 1 || parts.some((a) => a?.customer.status === 'ambiguous')) return undefined;
+  const found = linesOf(toks, skip);
+  if (!found) return undefined;
+  const sum = found.lines.reduce((x, l) => x + Math.round(l.amount * 100), 0) / 100;
+  return { ...one, heard, lines: found.lines, total: found.total, amount: { value: found.total ?? sum }, item: undefined, itemText: undefined, qty: undefined, unit: undefined };
 }
 
 const SUPPLIER = norm('supplier'); // never a name or an item, but "supplier ko call karna" is a to-do

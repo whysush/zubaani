@@ -56,6 +56,8 @@ export interface LedgerEntry {
   removed?: boolean;     // taken off on request ("120 hatado"), not money received
   mode?: PaymentMode;    // how money was paid in
   confirmed?: { by: 'mic' | 'typed' | 'tap'; at: number }; // the yes that saved it (older entries have none)
+  items?: { name: string; amount: number }[]; // what a credit was for; any rest is "not itemised"
+  key?: string;          // the card that saved it: a second save of the same card is refused
 }
 
 export type Repeat = 'daily' | 'weekly' | 'monthly';
@@ -134,6 +136,7 @@ export interface Settings {
   bigAmount?: number;     // from this amount on, money needs a second yes (default 2000)
   upiId?: string;         // the shop's UPI ID, for payment links
   shopName?: string;      // shown as the payee in UPI links and on statements
+  festivals?: import('./festivals').FestivalSettings; // region, the shop's own item lists, dismissed and snoozed
   lock?: { pinHash: string; salt: string; rounds: number; credentialId?: string; onOpen?: boolean }; // the app PIN (see src/security.ts)
 }
 

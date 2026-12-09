@@ -51,11 +51,11 @@ karo" did not cancel a pending entry; "aur 100" lost the context; "Aaj ka Maggi 
 | 1 | Hinglish default, number and quantity fixes | `settings`, `voice/mic.ts`, `voice/builtin.ts`, `core/numbers.ts`, new `core/hinglish.ts` | `settings.script` (unset = Roman) |
 | 2 | Conversation reliability, idempotency | `core/engine.ts`, `store.ts`, `useAssistant.ts` | `LedgerEntry.key` |
 | 3 | Customer follow-up details | `core/engine.ts`, messages | none (aliases, building, flat, phone already exist) |
-| 4 | Itemised credit entries | new `core/items.ts`, engine, UI | `LedgerEntry.items`, `itemised` |
+| 4 | Itemised credit entries | `core/interpret.ts` (`linesOf`), engine, UI | `LedgerEntry.items` (absent = not itemised) |
 | 5 | Khata clarity | `ui/Tabs.tsx` | none |
-| 6 | To-do clarity, delivery pause, supplier follow-ups | `core/todo.ts`, `ui/Todo.tsx` | `Task.type` (derived for old data) |
+| 6 | To-do clarity | `ui/Todo.tsx` | none (type shown from the existing `categoryOf`) |
 | 7 | Typography | `index.css`, screens | none |
-| 8–11 | Festival calendar, categories, recommendations, reminders | new `core/festivals.ts`, `ui/Festivals.tsx` | `settings.region`, `festival` records |
+| 8–11 | Festival calendar, categories, recommendations, reminders | new `core/festivals.ts`, `FestivalSection` in `ui/Stock.tsx` | `settings.festivals` (region, own lists, dismissed, snoozed) |
 | 12–15 | Android app, notification voice, silence detection, widget | `android/` | none |
 
 ## Decision log
@@ -83,11 +83,20 @@ karo" did not cancel a pending entry; "aur 100" lost the context; "Aaj ka Maggi 
 
 - [x] Discovery, baseline, plan
 - [x] 1 Hinglish default and number fixes (unit tests: 896 passed, 0 failed)
-- [ ] 2 Conversation reliability and idempotency
-- [ ] 3 Customer details follow-up
-- [ ] 4 Itemised credit entries
-- [ ] 5 Khata clarity
+- [x] 2 Conversation reliability and idempotency: each card has a key, the store refuses a second save of the same card; "heard online" notice when browser or cloud speech was used; "haan" is no longer taken as a customer name; Chrome e2e 82 passed, 0 failed
+- [x] 3 Customer details follow-up: nickname → place → phone after a new customer is saved, each skippable, shared nicknames only on yes, none on a locked phone; nickname field in the form
+- [x] 4 Itemised credit entries: `LedgerEntry.items`; one entry with lines instead of two entries; mismatch asked; rest shown as "not itemised"; item rows in the typed form (unit tests: 911 run, 910 passed; the 1 failure was the hostile-input timing test under full-suite CPU load, timings identical on the previous commit)
+- [~] 5 Khata clarity: type badges, item breakdown, balance after each entry, credit/paid totals
 - [ ] 6 To-do clarity
 - [ ] 7 Typography
 - [ ] 8–11 Festivals
 - [ ] 12–15 Android
+6. **Festival dates come from the Government of India's holiday orders**, not from a festival website: DoPT O.M.
+   03.07.2025 (2026) and 16.07.2026 (2027), Annexures I and II. Only festivals that change what a grocery sells are kept.
+   Id-ul-Fitr, Id-ul-Zuha and Muharram are marked tentative (O.M. para 5.1: the date may change with the moon).
+7. **History is trusted only above a threshold**: at least 3 sightings of the item (purchases, order list, khata lines)
+   in the 3 weeks before the same festival last time, and at least 1.5 times the usual rate. Otherwise the suggestion is
+   labelled "general seasonal". Nothing is ever ordered without a tap.
+8. **Quick Settings tile and home widget open the talk activity directly** (PendingIntent to an activity), so there is no
+   notification trampoline. Recording happens in that foreground activity, so no microphone foreground service is
+   needed; the bubble's service keeps the type `specialUse` and never records.

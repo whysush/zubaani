@@ -380,7 +380,7 @@ await check('to-do: checklist, notes, tags, customer, weekdays and "every 2 week
   assert.deepEqual([x.repeat, x.every, x.days, x.notes, x.tags, x.customerId, x.steps.map((y) => y.text)], ['weekly', 2, [1, 4], 'ask Raju first', ['diwali', 'shop'], 'c3', ['order sweets', 'lights']]);
   assert.ok([1, 4].includes(new Date(x.dueAt).getDay()), 'the first date is not a Monday or Thursday');
   await p.evaluate(() => [...document.querySelectorAll('[role=checkbox]')].find((e) => e.getAttribute('aria-label').includes('order sweets')).click()); await sleep(100);
-  assert.match(await mainText(p), /Every 2 weeks: Mon, Thu.*1\/2.*Sunita Sharma.*#diwali #shop/);
+  assert.match(await mainText(p), /For Sunita Sharma.*Every 2 weeks: Mon, Thu.*1\/2.*#diwali #shop/);
   if (shots) await p.screenshot({ path: `${shots}/todo2-row.png` });
 });
 await check('to-do: quick "Tomorrow" button', { mobile: true }, async (p) => {
@@ -967,6 +967,34 @@ await check('works offline after the first visit', {}, async (p) => {
   assert.equal(await owes(p, 'c5'), 50);
 });
 
+
+// ---------- Round 3 ----------
+await check('festivals: coming ones are shown with why each item is suggested; nothing is ordered until tapped', { mobile: true, before: () => { const t = Date.parse('2027-10-15T10:00:00+05:30'); Date.now = () => t; } }, async (p) => {
+  await p.click('[data-tab=kaam]'); await sleep(150);
+  const text = await p.$eval('[data-testid=festivals]', (e) => e.innerText);
+  assert.match(text, /Diwali/); assert.match(text, /in 14 days/); assert.match(text, /General seasonal suggestion/); assert.match(text, /DoPT O\.M\. 16\.07\.2026/);
+  const first = await p.$eval('[data-festival=diwali] li .font-medium', (e) => e.innerText);
+  assert.ok(!((await shop(p))?.orders ?? []).some((o) => o.item === first && o.status === 'open'), 'ordered before the tap');
+  await p.click('[data-festival=diwali] [data-testid=fest-add]'); await sleep(120);
+  assert.equal((await shop(p)).orders.filter((o) => o.item === first && o.status === 'open').length, 1);
+  assert.match(await p.$eval('[data-festival=diwali]', (e) => e.innerText), /On the order list/);
+  await p.click('[data-festival=diwali] [data-testid=fest-hide]'); await sleep(120);
+  assert.equal(await p.$('[data-festival=diwali]'), null);
+  await p.reload({ waitUntil: 'networkidle0' }); await p.click('[data-tab=kaam]'); await sleep(150);
+  assert.equal(await p.$('[data-festival=diwali]'), null, 'a hidden festival came back');
+});
+await check('a credit with items: the form adds item rows, the khata shows the breakdown, the type and the balance after', { mobile: true }, async (p) => {
+  await clickText(p, 'Pappu'); await p.click('[data-testid=add-credit]'); await sleep(80);
+  await p.click('[data-testid=add-item]'); await p.click('[data-testid=add-item]');
+  const names = await p.$$('[data-testid=item-name]'), amts = await p.$$('[data-testid=item-amount]');
+  await names[0].type('Doodh'); await amts[0].type('100'); await names[1].type('Bread'); await amts[1].type('50');
+  await p.click('form button.btn-main'); await sleep(200);
+  assert.match(await card(p), /₹150 credit — Doodh ₹100 \+ Bread ₹50/);
+  await clickText(p, 'Yes'); await sleep(300);
+  const row = await p.$eval('[data-testid=entry]', (e) => e.innerText);
+  assert.match(row, /Credit/); assert.match(row, /Doodh\s+₹100/); assert.match(row, /Bread\s+₹50/); assert.match(row, /Balance after/);
+  assert.match(await p.$eval('[data-testid=totals]', (e) => e.innerText), /Credit given/);
+});
 await browser.close();
 server?.kill();
 console.log(`\n${pass} passed, ${fail} failed`);
