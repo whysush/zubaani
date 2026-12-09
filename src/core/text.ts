@@ -172,7 +172,19 @@ export function tokenize(text: string): Token[] {
       }
     }
   }
-  return out;
+  return joinSpoken(out);
+}
+
+const MULT_AFTER = new Set(['sau', 'so', 'sao', 'hazar', 'hajar', 'hazaar', 'hajaar']);
+const UNIT_AFTER = new Set(['kilo', 'kg', 'litre', 'liter', 'ltr', 'kilogram']);
+/** Spoken spellings that need the next word: "der sau" is 150 (not "late"), "pav kilo" is a quarter kilo. */
+function joinSpoken(out: Token[]): Token[] {
+  return out.map((t, i) => {
+    const next = out[i + 1]?.n ?? '';
+    if ((t.n === 'der' || t.n === 'deer') && MULT_AFTER.has(next)) return { ...t, raw: 'dedh', n: norm('dedh') };
+    if ((t.n === 'pav' || t.n === 'pao' || t.n === 'pav') && UNIT_AFTER.has(next)) return { ...t, raw: '0.25', n: '0.25' };
+    return t;
+  });
 }
 
 export function normSet(words: string[]): Set<string> {

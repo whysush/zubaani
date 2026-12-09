@@ -389,9 +389,10 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
   const special = force || deliveryType || khataType || stockType ? null : specialTodo(text, nt, tokens, ctx, lang, open, named, money.length > 0); // "do" in "what do I have" is not the Hindi two
   if (special) return { customer: { status: 'none' }, amount: {}, when: later ?? undefined, heard: text, ...special };
   const verb = firstVerb(tokens, side);
+  const onlyToday = dates.size > 0 && [...dates].every((i) => ['aj', 'today', 'abhi'].includes(tokens[i]?.n ?? ''));
   const type = force ?? deliveryType ?? khataType?.type ?? stockType?.type ?? detectIntent(nt, {
     hasCustomer, hasMoney: money.length > 0, hasProduct: productSpans.length > 0, hasRange: range !== null,
-    numbersLeft: findNumbers(tokens, dates).length > 0,
+    numbersLeft: findNumbers(tokens, dates).length > 0, onlyToday,
     half: half.size > 0, source, off: off.size > 0, dated: dates.size > 0, ahead: isAhead(text, lang), verb, tokens,
     content: tokens.some((t, i) => !side.has(i) && !off.has(i) && !!t.src && (!STOP.has(t.n) || t.n === SUPPLIER) && !/^[\d₹]/.test(t.raw)),
     change: () => { const c = listChange(nt, tokens); return c && findTodos(tokens, c === 'move_task' ? side : dates, open).length ? c : null; },
@@ -665,6 +666,7 @@ interface Signs {
   off: boolean;               // "hatado", "kam karo", "remove" …
   numbersLeft: boolean;       // a number that is not part of a date
   dated: boolean;             // a date, a time or "every day"
+  onlyToday?: boolean;        // the only date said is "aaj"
   ahead: boolean;             // it still has to happen
   content: boolean;           // there are words that say what it is about
   verb: Token | undefined; tokens: Token[];
@@ -700,7 +702,8 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   if (reminder) return 'add_reminder';
   if (has(nt, RX.order)) return 'add_to_order_list';
   // things to buy go on the order list, unless there is a date to remember
-  if (buying && !hasCustomer && !entry) return s.dated ? 'add_reminder' : 'add_to_order_list';
+  // "aaj Maggi ka stock kam hai" is for the order list: "today" is not a date to be reminded on
+  if (buying && !hasCustomer && !entry) return s.dated && !s.onlyToday ? 'add_reminder' : 'add_to_order_list';
 
   const got = gotMoney(s.tokens, nt);
   const back = paidBack(s.tokens, nt);

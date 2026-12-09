@@ -11,6 +11,7 @@ import { waNumber } from '../statement';
 import { PilotCard, ActivityCard, DataCard, ExportCard, LockCard, Printable, PrintJob, ShopSettings } from './Shop';
 import { askPin, isSealed, openBackup, sealBackup } from '../security';
 import { useAssistantCtx } from '../useAssistant';
+import { useHeard } from '../useHeard';
 import { VoiceSettings } from './Voice';
 import { Avatar, Field, Icon, Title } from './kit';
 import { Lang, LANGS } from '../core/lang/langs';
@@ -242,6 +243,7 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
 }
 
 function EntryRow({ e, reversed }: { e: LedgerEntry; reversed: boolean }) {
+  const heard = useHeard();
   const { t } = useT();
   const kind = t(kindKey(e));
   return (
@@ -249,7 +251,7 @@ function EntryRow({ e, reversed }: { e: LedgerEntry; reversed: boolean }) {
       <div className={`min-w-0 ${reversed ? 'text-muted line-through' : ''}`}>
         <div className="break-words font-medium">{e.item ?? kind} {e.source === 'lock' && <Icon name="lock" size={14} className="inline text-muted" />}</div>
         <div className="text-sm text-muted">{e.item ? `${kind} · ` : ''}<bdi dir="ltr">{when(e.ts)}</bdi></div>
-        {e.heard && <div className="break-words text-sm text-muted">“{e.heard}”</div>}
+        {e.heard && <div className="break-words text-sm text-muted">“{heard(e.heard)}”</div>}
       </div>
       <div className="flex shrink-0 flex-col items-end">
         <div dir="ltr" data-testid="delta" className={`font-semibold tabular-nums ${reversed ? 'text-muted line-through' : e.delta > 0 ? 'text-red-700' : 'text-ink'}`}>{e.delta > 0 ? '+' : '−'}{formatINR(Math.abs(e.delta))}</div>
@@ -353,8 +355,11 @@ export function SettingsTab() {
       <label className="card block p-4">
         <span className="block font-semibold"><span><T k="language" /></span></span>
         <span className="mb-2 block text-sm text-muted"><span><T k="languageHelp" /></span></span>
-        <select data-testid="language" value={lang} onChange={(e) => put({ lang: e.target.value as Lang })} className="field">
-          {LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}{l.code === 'en' ? '' : ` (${l.english})`}</option>)}
+        <select data-testid="language" value={lang === 'hi' && shop.settings.script === 'devanagari' ? 'hi-deva' : lang}
+          onChange={(e) => put(e.target.value === 'hi-deva' ? { lang: 'hi', script: 'devanagari' } : e.target.value === 'hi' ? { lang: 'hi', script: 'roman' } : { lang: e.target.value as Lang })} className="field">
+          {LANGS.map((l) => (l.code === 'hi'
+            ? [<option key="hi" value="hi">Hinglish — Hindi + English, Roman letters</option>, <option key="hi-deva" value="hi-deva">हिन्दी — Hindi, Devanagari</option>]
+            : <option key={l.code} value={l.code}>{l.name}{l.code === 'en' ? '' : ` (${l.english})`}</option>))}
         </select>
       </label>
       <VoiceSettings />

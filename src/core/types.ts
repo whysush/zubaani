@@ -125,6 +125,7 @@ export interface Subscription {
 export interface Settings {
   alerts?: boolean;       // website: system notifications for due to-dos while it is open
   lang: Lang;             // mic, voice, replies and app text
+  script?: 'roman' | 'devanagari'; // Hindi transcripts: Roman Hinglish (unset: the default) or Devanagari, chosen
   bubble?: boolean;       // Android: floating mic over other apps
   lockMic?: boolean;      // Android: mic notification on the lock screen
   autoSendFlow: boolean;

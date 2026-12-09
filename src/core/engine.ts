@@ -136,7 +136,7 @@ export interface Result { state: EngineState; reply: Reply; effects: Effect[] }
 const ns = (w: string) => new Set(w.split(' ').map(norm));
 const YES = ns('haan ha haa han haanji hanji theek thik sahi ok okay yes yeah yep done bilkul pakka confirm save correct right sure');
 const NO = ns('nahi nahin nai no nope not galat wrong mat incorrect dont');
-const CANCEL = ns('cancel chhodo chodo rehne rahne chhod undo');
+const CANCEL = ns('cancel chhodo chodo rehne rahne chhod undo ruko ruk rukiye rukjao stop');
 /** Words that may accompany a yes without changing what it means. */
 const SOFT = ns('ji hai hain he h bhai kar karo kardo do de dijiye kijiye it is thats that this please hi bhi to toh na wo ye yeh likho likh lo');
 
@@ -150,6 +150,7 @@ export function classify(toks: Token[]): Answer {
   const w = toks.map((t) => t.n);
   if (!w.length) return 'other';
   if (CANCEL.has(w[0]) || (w.length <= 3 && w.some((t) => CANCEL.has(t)))) return 'cancel';
+  if (w.length <= 3 && w[0] === 'mat' && ['karo', 'kar', 'kro', 'karna'].includes(w[1] ?? '')) return 'cancel'; // "mat karo": don't do it
   if (w.some((t) => NO.has(t)) || w[0] === 'na') return 'no';
   if (w.every((t) => YES.has(t) || SOFT.has(t)) && (w.some((t) => YES.has(t)) || (w.length === 1 && w[0] === 'ji'))) return 'yes';
   return 'other';
@@ -302,6 +303,10 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
     case 'confirm':
     case 'big': {
       if (a === 'yes') return onYes(state, { ...(ph.k === 'big' ? { ...d, bigChecked: true } : d), confirmedBy: input.via ?? 'typed' }, ctx);
+      // "aur 100": 100 more than the card says, read back again
+      if (toks[0]?.n === 'aur' && amount && d.amount !== undefined && ['add_credit', 'record_payment', 'remove_amount'].includes(d.p.type) && toks.filter((t) => t.src && !PARTICLES.has(t.n)).length <= 3) {
+        return advance(state, withAmount(d, { value: paise(d.amount + amount.value), confusable: false }), ctx);
+      }
       // "nahi, 70" and "haan 70": the new amount is read back, never saved directly
       const yesAnd = a === 'other' && toks.some((t) => YES.has(t.n));
       // "no, at 5" / "kal nahi, parso": a new date for a to-do or delivery

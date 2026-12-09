@@ -10,6 +10,7 @@ import { speechSupported } from '../voice/mic';
 import { stopSpeaking } from '../voice/speak';
 import { placeText } from '../core/place';
 import { Field, Icon } from './kit';
+import { useHeard } from '../useHeard';
 
 /**
  * The main input: a focused text box that Wispr Flow dictates into.
@@ -149,6 +150,7 @@ export const MicIcon = () => (
 
 export function LevelMeter() {
   const { listening, thinking, level, metered, interim } = useAssistantCtx().mic;
+  const heard = useHeard();
   const { t } = useT();
   if (thinking) return <div role="status" className="card mx-3 mt-3 p-3 text-sm text-muted">{t('thinking')}</div>;
   if (!listening) return null;
@@ -156,7 +158,7 @@ export function LevelMeter() {
     <div className="mx-3 mt-3 rounded-2xl bg-red-50 p-3 text-sm text-red-800">
       <div className="mb-1 flex items-center gap-2 font-semibold"><span className="h-2 w-2 animate-pulse rounded-full bg-red-600" /> {t('listening')}</div>
       {metered && <div className="h-2 overflow-hidden rounded bg-red-100"><div className="h-full bg-red-500 transition-all" style={{ width: `${Math.round(level * 100)}%` }} /></div>}
-      {interim && <div className="mt-1 text-stone-700">{interim}</div>}
+      {interim && <div data-testid="interim" className="mt-1 text-stone-700">{heard(interim)}</div>}
     </div>
   );
 }
@@ -164,6 +166,7 @@ export function LevelMeter() {
 /** The big read-back card. */
 export function AssistantCard({ source }: { source: Source }) {
   const a = useAssistantCtx();
+  const heard = useHeard();
   const r = a.reply;
   const { t } = useT();
   const [now, setNow] = useState(Date.now());
@@ -203,7 +206,7 @@ export function AssistantCard({ source }: { source: Source }) {
       )}
       {r && (
         <>
-          {r.heard && <div className="mb-1 break-words pe-9 text-sm text-muted">{t('heardLabel')}: “<bdi>{r.heard}</bdi>”</div>}
+          {r.heard && <div className="mb-1 break-words pe-9 text-sm text-muted">{t('heardLabel')}: “<bdi data-testid="heard">{heard(r.heard)}</bdi>”</div>}
           <div role="status" aria-live="polite" className={tone === 'confirm' ? '' : 'pe-9'}>
             <div className="text-xl font-semibold leading-snug">{r.en}</div>
             {r.text !== r.en && <div lang={langInfo(r.lang).bcp47} dir={langInfo(r.lang).rtl ? 'rtl' : 'ltr'} className="mt-1 text-base leading-snug text-muted">({r.text})</div>}
