@@ -17,6 +17,7 @@
     "build:pages": "BASE_PATH=/zubaani/ vite build --outDir dist-pages"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@fontsource-variable/anek-bangla": "^5.3.0",
     "@fontsource-variable/anek-devanagari": "^5.3.0",
@@ -35,6 +36,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@types/node": "^22.10.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
