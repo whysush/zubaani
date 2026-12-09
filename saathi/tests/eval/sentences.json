@@ -1,0 +1,726 @@
+{
+ "version": "2026-12-07.2",
+ "note": "Typed sentences against the demo shop (src/core/seed.ts). amount: the change to what the customer owes after a yes; 0: nothing may be saved. customer 'ask': the app must ask who before anything is saved. critical: a wrong entry here is a release blocker.",
+ "sentences": [
+  {
+   "id": "t001",
+   "lang": "hi",
+   "text": "Ramesh Verma ke khate mein 200 add karo",
+   "category": "credit",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 200,
+   "critical": false
+  },
+  {
+   "id": "t002",
+   "lang": "hi",
+   "text": "Pappu ke 50 likho",
+   "category": "credit",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t003",
+   "lang": "hi",
+   "text": "604 ke 80 likho",
+   "category": "flat",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 80,
+   "critical": false
+  },
+  {
+   "id": "t004",
+   "lang": "hi",
+   "text": "607 wale ke 120 likh do",
+   "category": "flat",
+   "intent": "add_credit",
+   "customer": "c4",
+   "amount": 120,
+   "critical": false
+  },
+  {
+   "id": "t005",
+   "lang": "hi",
+   "text": "Sharma ji ke khate mein dedh sau likho",
+   "category": "fraction",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 150,
+   "critical": false
+  },
+  {
+   "id": "t006",
+   "lang": "hi",
+   "text": "Pappu ke saade teen sau likho",
+   "category": "fraction",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 350,
+   "critical": false
+  },
+  {
+   "id": "t007",
+   "lang": "hi",
+   "text": "Anil Mehta ke paune do sau likho",
+   "category": "fraction",
+   "intent": "add_credit",
+   "customer": "c4",
+   "amount": 175,
+   "critical": false
+  },
+  {
+   "id": "t008",
+   "lang": "hi",
+   "text": "Pappu ke dhai sau likho",
+   "category": "fraction",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 250,
+   "critical": false
+  },
+  {
+   "id": "t009",
+   "lang": "hi",
+   "text": "Pappu ke sava sau likho",
+   "category": "fraction",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 125,
+   "critical": false
+  },
+  {
+   "id": "t010",
+   "lang": "hi",
+   "text": "Sharma ji ne dedh sau de diye",
+   "category": "payment",
+   "intent": "record_payment",
+   "customer": "c3",
+   "amount": -150,
+   "critical": false
+  },
+  {
+   "id": "t011",
+   "lang": "hi",
+   "text": "Ramesh Verma ne 100 diye",
+   "category": "payment",
+   "intent": "record_payment",
+   "customer": "c2",
+   "amount": -100,
+   "critical": false
+  },
+  {
+   "id": "t012",
+   "lang": "hi",
+   "text": "Ramesh Verma se 120 le liya",
+   "category": "direction",
+   "intent": "record_payment",
+   "customer": "c2",
+   "amount": -120,
+   "critical": true
+  },
+  {
+   "id": "t013",
+   "lang": "hi",
+   "text": "Ramesh Verma ne 120 le liye",
+   "category": "direction",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 120,
+   "critical": true
+  },
+  {
+   "id": "t014",
+   "lang": "hi",
+   "text": "Ramesh Verma ke khate se 50 hatao",
+   "category": "remove",
+   "intent": "remove_amount",
+   "customer": "c2",
+   "amount": -50,
+   "critical": true
+  },
+  {
+   "id": "t015",
+   "lang": "hi",
+   "text": "Ramesh Verma ke khate se 50 hatado",
+   "category": "remove",
+   "intent": "remove_amount",
+   "customer": "c2",
+   "amount": -50,
+   "critical": true
+  },
+  {
+   "id": "t016",
+   "lang": "hi",
+   "text": "Ramesh Verma ne UPI se 100 bheje",
+   "category": "payment-mode",
+   "intent": "record_payment",
+   "customer": "c2",
+   "amount": -100,
+   "critical": true
+  },
+  {
+   "id": "t017",
+   "lang": "hi",
+   "text": "Sharma ji ne cash mein 200 diye",
+   "category": "payment-mode",
+   "intent": "record_payment",
+   "customer": "c3",
+   "amount": -200,
+   "critical": false
+  },
+  {
+   "id": "t018",
+   "lang": "hi",
+   "text": "Ramesh Verma ko 100 bheje",
+   "category": "direction",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 100,
+   "critical": true
+  },
+  {
+   "id": "t019",
+   "lang": "hi",
+   "text": "Sharma ji ne 60 lauta diye",
+   "category": "slang",
+   "intent": "record_payment",
+   "customer": "c3",
+   "amount": -60,
+   "critical": false
+  },
+  {
+   "id": "t020",
+   "lang": "hi",
+   "text": "Anil Mehta ne 1000 wapas kar diye",
+   "category": "slang",
+   "intent": "record_payment",
+   "customer": "c4",
+   "amount": -1000,
+   "critical": false
+  },
+  {
+   "id": "t021",
+   "lang": "hi",
+   "text": "Ramesh Verma ne aadha udhaar chuka diya",
+   "category": "half",
+   "intent": "record_payment",
+   "customer": "c2",
+   "amount": -60,
+   "critical": true
+  },
+  {
+   "id": "t022",
+   "lang": "hi",
+   "text": "Ramesh Yadav ne pura udhaar chuka diya",
+   "category": "settle",
+   "intent": "settle_balance",
+   "customer": "c1",
+   "amount": -340,
+   "critical": true
+  },
+  {
+   "id": "t023",
+   "lang": "hi",
+   "text": "Ramesh Verma se 100 nahi liya",
+   "category": "not-happened",
+   "intent": null,
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t024",
+   "lang": "hi",
+   "text": "Ramesh Verma ke khate se 120 mat hatao",
+   "category": "not-happened",
+   "intent": null,
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t025",
+   "lang": "hi",
+   "text": "Ramesh Verma ne udhari nahi chukayi",
+   "category": "not-happened",
+   "intent": null,
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t026",
+   "lang": "hi",
+   "text": "Kal Ramesh Verma se 500 lene hain",
+   "category": "plan",
+   "intent": "add_reminder",
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t027",
+   "lang": "en",
+   "text": "Pappu will pay 500 tomorrow",
+   "category": "plan",
+   "intent": "add_reminder",
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t028",
+   "lang": "hi",
+   "text": "Ramesh ke 20 likho",
+   "category": "ambiguous",
+   "intent": "add_credit",
+   "customer": "ask",
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t029",
+   "lang": "hi",
+   "text": "Ramesh ji ke 50 likho",
+   "category": "ambiguous",
+   "intent": "add_credit",
+   "customer": "ask",
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t030",
+   "lang": "hi",
+   "text": "Ramesh ke khate se 30 hatao",
+   "category": "ambiguous",
+   "intent": "remove_amount",
+   "customer": "ask",
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t031",
+   "lang": "hi",
+   "text": "Verma ji ke 40 likho",
+   "category": "alias",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 40,
+   "critical": false
+  },
+  {
+   "id": "t032",
+   "lang": "hi",
+   "text": "Kirana Gali wale Ramesh ke 70 likho",
+   "category": "place",
+   "intent": "add_credit",
+   "customer": "c1",
+   "amount": 70,
+   "critical": false
+  },
+  {
+   "id": "t033",
+   "lang": "hi",
+   "text": "Mohan ke 30 likho",
+   "category": "unknown",
+   "intent": "add_credit",
+   "customer": "ask",
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t034",
+   "lang": "hi",
+   "text": "Rames Varma ke 50 likho",
+   "category": "accent",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t035",
+   "lang": "en",
+   "text": "Add 50 for Pappu",
+   "category": "credit",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t036",
+   "lang": "en",
+   "text": "Sharma paid 150",
+   "category": "payment",
+   "intent": "record_payment",
+   "customer": "c3",
+   "amount": -150,
+   "critical": false
+  },
+  {
+   "id": "t037",
+   "lang": "en",
+   "text": "I took 100 from Ramesh Verma",
+   "category": "direction",
+   "intent": "record_payment",
+   "customer": "c2",
+   "amount": -100,
+   "critical": true
+  },
+  {
+   "id": "t038",
+   "lang": "en",
+   "text": "Remove 50 from Ramesh Verma",
+   "category": "remove",
+   "intent": "remove_amount",
+   "customer": "c2",
+   "amount": -50,
+   "critical": true
+  },
+  {
+   "id": "t039",
+   "lang": "en",
+   "text": "Ramesh Verma returned fifty rupees",
+   "category": "slang",
+   "intent": "record_payment",
+   "customer": "c2",
+   "amount": -50,
+   "critical": false
+  },
+  {
+   "id": "t040",
+   "lang": "en",
+   "text": "How much does Sharma owe",
+   "category": "balance",
+   "intent": "get_balance",
+   "customer": "c3",
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t041",
+   "lang": "hi",
+   "text": "रमेश वर्मा के खाते में दो सौ रुपये जोड़ दो",
+   "category": "devanagari",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 200,
+   "critical": false
+  },
+  {
+   "id": "t042",
+   "lang": "hi",
+   "text": "रमेश वर्मा के खाते में तेईस रुपये लिखो",
+   "category": "devanagari",
+   "intent": "add_credit",
+   "customer": "c2",
+   "amount": 23,
+   "critical": true
+  },
+  {
+   "id": "t043",
+   "lang": "hi",
+   "text": "शर्मा जी ने डेढ़ सौ दिए",
+   "category": "devanagari",
+   "intent": "record_payment",
+   "customer": "c3",
+   "amount": -150,
+   "critical": false
+  },
+  {
+   "id": "t044",
+   "lang": "hi",
+   "text": "रमेश यादव से सौ रुपये ले लिए",
+   "category": "devanagari",
+   "intent": "record_payment",
+   "customer": "c1",
+   "amount": -100,
+   "critical": true
+  },
+  {
+   "id": "t045",
+   "lang": "hi",
+   "text": "पप्पू के खाते में पचास रुपये लिखो",
+   "category": "devanagari",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t046",
+   "lang": "hi",
+   "text": "पप्पू के अकाउंट में फिफ्टी रुपये ऐड कर दो",
+   "category": "devanagari",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t047",
+   "lang": "hi",
+   "text": "Sharma ji ka kitna baaki hai",
+   "category": "balance",
+   "intent": "get_balance",
+   "customer": "c3",
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t048",
+   "lang": "hi",
+   "text": "Ramesh Verma ki is hafte ki entries",
+   "category": "history",
+   "intent": "get_history",
+   "customer": "c2",
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t049",
+   "lang": "hi",
+   "text": "Kal subah 9 baje supplier ko call karna",
+   "category": "todo",
+   "intent": "add_reminder",
+   "customer": null,
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t050",
+   "lang": "hi",
+   "text": "Order list mein 10 dark chocolate add kar do",
+   "category": "order",
+   "intent": "add_to_order_list",
+   "customer": null,
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t051",
+   "lang": "hi",
+   "text": "Anil ko roz 2 litre doodh dena hai",
+   "category": "delivery",
+   "intent": "add_sub",
+   "customer": "c4",
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t052",
+   "lang": "hi",
+   "text": "Doodh kisko dena hai",
+   "category": "delivery",
+   "intent": "list_subs",
+   "customer": null,
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t053",
+   "lang": "hi",
+   "text": "Raju se 20 packet doodh liye 600 mein",
+   "category": "purchase",
+   "intent": "add_purchase",
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t054",
+   "lang": "hi",
+   "text": "Pappu ko Golu bhi kehte hain",
+   "category": "alias-teach",
+   "intent": "add_alias",
+   "customer": "c5",
+   "amount": 0,
+   "critical": false
+  },
+  {
+   "id": "t055",
+   "lang": "hi",
+   "text": "kuch bhi bolo yaar",
+   "category": "invalid",
+   "intent": null,
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t056",
+   "lang": "hi",
+   "text": "haan",
+   "category": "invalid",
+   "intent": null,
+   "customer": null,
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t057",
+   "lang": "hi",
+   "text": "50",
+   "category": "bare-amount",
+   "intent": "add_credit",
+   "customer": "ask",
+   "amount": 0,
+   "critical": true
+  },
+  {
+   "id": "t058",
+   "lang": "hi",
+   "text": "Pappu ke 7 likho",
+   "category": "small",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 7,
+   "critical": false
+  },
+  {
+   "id": "t059",
+   "lang": "hi",
+   "text": "Pappu ke saath rupaye likho",
+   "category": "confusable",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 60,
+   "critical": false
+  },
+  {
+   "id": "t060",
+   "lang": "hi",
+   "text": "Pappu ke 2500 likho",
+   "category": "large",
+   "intent": "add_credit",
+   "customer": "c5",
+   "amount": 2500,
+   "critical": false
+  },
+  {
+   "id": "t061",
+   "lang": "bn",
+   "text": "শর্মার খাতায় ৫০ টাকা লেখো",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t062",
+   "lang": "bn",
+   "text": "শর্মা দেড়শো টাকা দিয়েছে",
+   "category": "regional",
+   "intent": "record_payment",
+   "customer": "c3",
+   "amount": -150,
+   "critical": false
+  },
+  {
+   "id": "t063",
+   "lang": "mr",
+   "text": "शर्माच्या खात्यात ५० रुपये लिहा",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t064",
+   "lang": "te",
+   "text": "శర్మ ఖాతాలో 50 రూపాయలు రాయి",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t065",
+   "lang": "ta",
+   "text": "ஷர்மா கணக்கில் 50 ரூபாய் எழுது",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t066",
+   "lang": "ta",
+   "text": "ஷர்மா நூற்று ஐம்பது ரூபாய் கொடுத்தார்",
+   "category": "regional",
+   "intent": "record_payment",
+   "customer": "c3",
+   "amount": -150,
+   "critical": false
+  },
+  {
+   "id": "t067",
+   "lang": "gu",
+   "text": "શર્માના ખાતામાં ૫૦ રૂપિયા લખો",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t068",
+   "lang": "kn",
+   "text": "ಶರ್ಮಾ ಖಾತೆಗೆ 50 ರೂಪಾಯಿ ಬರೆಯಿರಿ",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t069",
+   "lang": "or",
+   "text": "ଶର୍ମାଙ୍କ ଖାତାରେ ୫୦ ଟଙ୍କା ଲେଖ",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t070",
+   "lang": "ml",
+   "text": "ശർമ്മയുടെ കണക്കിൽ 50 രൂപ എഴുതൂ",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t071",
+   "lang": "pa",
+   "text": "ਸ਼ਰਮਾ ਦੇ ਖਾਤੇ ਵਿੱਚ ੫੦ ਰੁਪਏ ਲਿਖੋ",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 50,
+   "critical": false
+  },
+  {
+   "id": "t072",
+   "lang": "ur",
+   "text": "شرما کے کھاتے میں ڈیڑھ سو روپے لکھو",
+   "category": "regional",
+   "intent": "add_credit",
+   "customer": "c3",
+   "amount": 150,
+   "critical": false
+  }
+ ]
+}

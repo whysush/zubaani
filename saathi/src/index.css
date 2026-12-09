@@ -1,0 +1,51 @@
+/* fonts are part of the site (no outside requests); a script's file loads only when it is on screen */
+@import '@fontsource-variable/anek-latin/wght.css';
+@import '@fontsource-variable/anek-devanagari/wght.css';
+@import '@fontsource-variable/anek-bangla/wght.css';
+@import '@fontsource-variable/anek-telugu/wght.css';
+@import '@fontsource-variable/anek-tamil/wght.css';
+@import '@fontsource-variable/anek-gujarati/wght.css';
+@import '@fontsource-variable/anek-kannada/wght.css';
+@import '@fontsource-variable/anek-odia/wght.css';
+@import '@fontsource-variable/anek-malayalam/wght.css';
+@import '@fontsource-variable/anek-gurmukhi/wght.css';
+@import '@fontsource-variable/noto-sans-arabic/wght.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { -webkit-tap-highlight-color: transparent; }
+body { @apply bg-canvas text-ink antialiased; line-height: 1.5; text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+/* Indian scripts have marks above and below the line: give them room */
+:lang(hi), :lang(bn), :lang(mr), :lang(te), :lang(ta), :lang(gu), :lang(kn), :lang(or), :lang(ml), :lang(pa), :lang(ur) { line-height: 1.65; }
+/* money lines up in columns */
+[data-testid=delta], [data-testid=after], .tabular-nums { font-variant-numeric: tabular-nums; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #161616; outline-offset: 2px; }
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-white shadow-card; }
+  .field { @apply block w-full rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted/70 focus:border-brand-600; }
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-center font-semibold transition disabled:opacity-40; }
+  .btn-main { @apply btn bg-brand-600 text-white active:bg-brand-800; }
+  .btn-soft { @apply btn bg-brand-50 text-brand-700 active:bg-brand-100; }
+  .btn-line { @apply btn border border-line bg-white text-ink active:bg-canvas; }
+}
+
+.safe-area { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@media (prefers-reduced-motion: reduce) { .animate-ping, .animate-pulse { animation: none; } }
+.avatar::before { content: attr(data-initial); }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* "Print or save as PDF": only the statement is printed */
+#print-root { display: none; }
+@media print {
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { display: block; font: 11pt/1.4 system-ui, sans-serif; color: #000; }
+  #print-root h1 { font-size: 16pt; margin: 0; } #print-root h2 { font-size: 13pt; margin: 14pt 0 4pt; }
+  #print-root table { width: 100%; border-collapse: collapse; } #print-root th, #print-root td { border-bottom: 1px solid #ccc; padding: 3pt 4pt; text-align: left; }
+  #print-root .num { text-align: right; white-space: nowrap; } #print-root tfoot td { font-weight: 700; border-bottom: 0; }
+  #print-root .print-sheet { break-inside: avoid; } #print-root .print-total { font-weight: 700; margin-top: 12pt; } #print-root .print-note { color: #555; font-size: 9pt; }
+  #print-root .print-qr { display: flex; align-items: center; gap: 10pt; margin-top: 6pt; }
+}

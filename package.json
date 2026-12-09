@@ -14,7 +14,12 @@
     "test:voice": "node tests/e2e/voice.mjs",
     "bench": "tsx scripts/bench.ts",
     "evaluate": "tsx scripts/evaluate.ts",
-    "build:pages": "BASE_PATH=/zubaani/ vite build --outDir dist-pages"
+    "build:pages": "BASE_PATH=/zubaani/ vite build --outDir dist-pages",
+    "dev:saathi": "vite --config saathi/vite.config.ts",
+    "build:saathi": "vite build --config saathi/vite.config.ts",
+    "build:saathi:pages": "BASE_PATH=/zubaani/saathi/ OUT_DIR=dist-pages vite build --config saathi/vite.config.ts",
+    "test:saathi": "tsx --test saathi/src/core/core.test.ts saathi/tests/*.test.ts",
+    "typecheck:saathi": "tsc --noEmit -p saathi"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",

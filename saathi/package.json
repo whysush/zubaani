@@ -1,0 +1,7 @@
+{
+  "name": "zubaani-saathi",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Zubaani Saathi: a voice assistant for any small business. Uses the packages of the parent folder."
+}
