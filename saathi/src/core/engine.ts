@@ -407,6 +407,7 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
 
     case 'guess_customer':
     case 'new_customer': {
+      if (picked && ph.k === 'new_customer') return advance(state, withCustomer(d, picked), ctx);
       if (a === 'yes') {
         if (ph.k === 'guess_customer') {
           const c = ctx.customers.find((x) => x.id === ph.guessId);
@@ -630,16 +631,37 @@ function resolveCustomer(state: EngineState, d: Draft, ctx: EngineCtx): Result {
     case 'ambiguous':
       return done({ ...state, phase: { k: 'pick_customer', d, options: c.options.map((o) => o.id) } }, pickCustomerReply(lang, c.options, c.mention));
     case 'guess':
+      // money with a clear amount: the read-back already shows the full name and what was heard, so one yes is enough
+      if (MONEY.includes(d.p.type) && d.p.amount.value !== undefined && !d.p.unsure && soundsLike(c.mention, [c.item]).length) return advance(state, withCustomer(d, c.item), ctx); // a name, not a place
       return done({ ...state, phase: { k: 'guess_customer', d, guessId: c.item.id } },
         reply(lang, 'ask', 'didYouMean', { name: [c.item.name, placeText(c.item)].filter(Boolean).join(', ') }, { chips: yesNo(lang) }));
     case 'unknown':
       // nothing can be taken off somebody who is not in the book
       if (d.p.type === 'remove_amount') return done({ ...state, phase: { k: 'ask_customer', d } }, askCustomer(lang, ctx));
-      return done({ ...state, phase: { k: 'new_customer', d, mention: c.mention } },
-        reply(lang, 'ask', 'newCust', { name: isFlatCode(c.mention.toLowerCase()) ? tidyFlat(c.mention) : c.mention }, { chips: yesNo(lang) }));
+      {
+        // a badly heard name ("faah" for Farah): offer the customers it sounds like, next to "new customer"
+        const near = soundsLike(c.mention, ctx.customers);
+        const chips = near.length ? [...near.map((x): Chip => ({ label: x.name, value: `@${x.id}`, kind: 'neutral' })), ...yesNo(lang)] : yesNo(lang);
+        return done({ ...state, phase: { k: 'new_customer', d, mention: c.mention } },
+          reply(lang, 'ask', 'newCust', { name: isFlatCode(c.mention.toLowerCase()) ? tidyFlat(c.mention) : c.mention }, { chips }));
+      }
     default:
       return done({ ...state, phase: { k: 'ask_customer', d } }, askCustomer(lang, ctx));
   }
+}
+
+/** Customers whose first name is one or two letters away from what was heard. */
+function soundsLike(mention: string, customers: Customer[]): Customer[] {
+  const w = mention.toLowerCase().replace(/[^a-z]/g, '');
+  if (w.length < 3 || /^\d/.test(mention)) return [];
+  const dist = (a: string, b: string) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  };
+  return customers.map((c) => ({ c, n: dist(w, c.name.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '')) }))
+    .filter((x) => x.n <= 2 && x.c.name[0].toLowerCase() === w[0]).sort((a, b) => a.n - b.n).slice(0, 2).map((x) => x.c);
 }
 
 function pickCustomerReply(lang: Lang, options: Customer[], mention: string): Reply {
@@ -1068,7 +1090,9 @@ function isBig(d: Draft, ctx: EngineCtx): boolean {
   if (!['add_credit', 'record_payment', 'remove_amount', 'open_account'].includes(d.p.type)) return false;
   const largest = largestEntry(ctx.ledger, d.customer.id);
   const limit = ctx.settings?.bigAmount && ctx.settings.bigAmount > 0 ? ctx.settings.bigAmount : 2000;
-  return d.amount >= limit || (largest > 0 && d.amount > 3 * largest);
+  if (d.amount >= limit) return true;
+  // far above anything this customer ever took: a misheard "5000" for "500". A payment is checked against the limit only.
+  return d.p.type !== 'record_payment' && largest > 0 && d.amount > 5 * largest && d.amount >= limit / 2;
 }
 
 function onYes(state: EngineState, d: Draft, ctx: EngineCtx): Result {

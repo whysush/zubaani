@@ -88,6 +88,7 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
         {settings || customer
           ? <button onClick={() => (settings ? setSettings(false) : setCustomer(null))} className="-ms-3 flex h-12 items-center gap-1 px-3 text-[15px] font-medium"><Icon name="back" size={20} className="rtl:-scale-x-100" />Back</button>
           : <div data-testid="biz" className="min-w-0 truncate text-[15px] font-bold">{shop.profile?.name || trade.short}</div>}
+        {!settings && !customer && <ModeToggle />}
         {!settings && <button aria-label="Settings" data-testid="open-settings" onClick={() => setSettings(true)} className="grid h-12 w-12 shrink-0 place-items-center rounded-full"><Icon name="gear" size={24} stroke={1.7} /></button>}
       </header>
       <main className="relative flex-1 overflow-y-auto">
@@ -96,7 +97,7 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
             <div><CustomerDetail id={customer} back={() => setCustomer(null)} /><CustomerWork id={customer} /></div>
           ) : (
             <>
-              {tab === 'today' && <TodayTab open={(id) => { go('people'); setCustomer(id); }} go={(w) => (w === 'money' ? (setMoney('in'), go('money')) : w === 'collect' ? (setMoney('collect'), go('money')) : toWork(w))} />}
+              {tab === 'today' && <TodayTab open={(id) => { go('people'); setCustomer(id); }} go={(w) => (w === 'money' ? (setMoney('in'), go('money')) : w === 'collect' ? (setMoney('collect'), go('money')) : w === 'settings' ? setSettings(true) : toWork(w))} />}
               {tab === 'work' && <WorkTab part={work} setPart={setPart} open={(id) => { go('people'); setCustomer(id); }} />}
               {tab === 'people' && <Customers open={setCustomer} onCollect={() => { setMoney('collect'); go('money'); }} />}
               {tab === 'money' && <MoneyTab key={money} show={money} open={(id) => { go('people'); setCustomer(id); }} />}
@@ -112,6 +113,7 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
             <AssistantCard source="app" /><LevelMeter /><VoiceSetup />
           </div>
         )}
+        <ListeningScreen />
         {!sheet && <div className="px-5 pb-3 empty:hidden"><AssistantCard source="app" /></div>}
         <div className="px-6 pb-2.5 pt-2 text-center text-[13px] text-muted">Saved on this phone · works offline</div>
         <Composer />
@@ -126,8 +128,24 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
           );
         })}
       </nav>
-      <ListeningScreen />
     </>
+  );
+}
+
+/** Sample business or my own: a small switch. The two books never mix. */
+export function ModeToggle({ big = false }: { big?: boolean }) {
+  useShop();
+  const a = useAssistantCtx();
+  const sample = store.mode() === 'sample';
+  return (
+    <button role="switch" aria-checked={sample} data-testid="mode-toggle" onClick={() => { a.dismiss(); store.setMode(sample ? 'own' : 'sample'); }}
+      title={sample ? 'Showing a sample business. Switch off for your own.' : 'Showing your business. Switch on to look at a sample.'}
+      className={`flex shrink-0 items-center gap-2 rounded-full ${big ? 'bg-white py-2 pe-2 ps-4 text-[15px]' : 'h-9 bg-fill py-1 pe-1 ps-3 text-[13px]'} font-medium`}>
+      <span>{big ? (sample ? 'Sample business' : 'My business') : 'Sample'}</span>
+      <span aria-hidden dir="ltr" className={`relative inline-block shrink-0 rounded-full transition ${big ? 'h-7 w-12' : 'h-6 w-10'} ${sample ? 'bg-ink' : 'bg-off'}`}>
+        <span className={`absolute top-[3px] rounded-full bg-white shadow-sm transition-all ${big ? 'h-[22px] w-[22px]' : 'h-[18px] w-[18px]'} ${sample ? (big ? 'left-[23px]' : 'left-[19px]') : 'left-[3px]'}`} />
+      </span>
+    </button>
   );
 }
 
@@ -214,12 +232,11 @@ function SidePanel({ onPick }: { onPick: () => void }) {
   const a = useAssistantCtx();
   const trade = tradeOf(shop.profile?.trade);
   const pick = (t: TradeId) => {
-    if (shop.profile?.setUp && !confirm(`Load the sample ${tradeOf(t).short.toLowerCase()}? This replaces the data in this browser.`)) return;
     a.dismiss(); store.loadDemo(t); onPick();
   };
   return (
     <aside className="flex w-full max-w-[420px] flex-col">
-      <div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ink text-white"><Icon name="mic" size={20} /></span><span className="text-[18px] font-bold">Saathi <span className="font-normal text-muted">by Zubaani</span></span></div>
+      <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ink text-white"><Icon name="mic" size={20} /></span><span className="text-[18px] font-bold">Saathi <span className="font-normal text-muted">by Zubaani</span></span></div><ModeToggle big /></div>
       <h1 className="mt-7 text-[40px] font-bold leading-[1.15] tracking-[-0.03em]">Say it in your language. Saathi keeps the book.</h1>
       <p className="mt-3.5 text-[17px] leading-normal text-[#555]">A voice assistant for small Indian businesses. Describe your business and Saathi suggests the parts you need. Nothing is saved until you say yes.</p>
       {shop.profile?.setUp && (
@@ -240,7 +257,7 @@ function SidePanel({ onPick }: { onPick: () => void }) {
           <button key={t.id} data-demo={t.id} onClick={() => pick(t.id)} className={`chip ${shop.profile?.trade === t.id && shop.profile.setUp ? '!bg-ink text-white' : '!bg-white'}`}>{t.short}</button>
         ))}
       </div>
-      <button data-testid="own-setup" onClick={() => { if (!shop.profile?.setUp || confirm('Set up your own business? The sample data stays until you clear it in Settings.')) { a.dismiss(); store.setProfile({ setUp: false }); } }} className="btn-main btn-big mt-7 self-start px-7">Set up my own business</button>
+      {store.mode() === 'sample' && <button data-testid="own-setup" onClick={() => { a.dismiss(); store.setMode('own'); }} className="btn-main btn-big mt-7 self-start px-7">Go to my own business</button>}
       <p className="mt-6 text-[13px] text-muted">Speech is turned into text on this computer. Nothing is uploaded. Works offline after the first visit. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
     </aside>
   );

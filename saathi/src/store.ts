@@ -12,7 +12,13 @@ import { Task } from './core/types';
 import { normalizeName } from './core/match';
 import { isLang } from './core/lang/langs';
 
-const KEY = 'saathi:v1';
+// Two books: the owner's own business, and a sample business to look around in.
+// They never touch each other; the toggle only chooses which one is open.
+export type Mode = 'own' | 'sample';
+const MODE_KEY = 'saathi:mode';
+const keyOf = (m: Mode) => (m === 'sample' ? 'saathi:sample' : 'saathi:v1');
+let mode: Mode = (() => { try { return localStorage.getItem(MODE_KEY) === 'sample' ? 'sample' : 'own'; } catch { return 'own'; } })();
+let KEY = keyOf(mode);
 
 export const emptyShop = (settings: ShopData['settings']): ShopData =>
   ({ customers: [], suppliers: [], products: [], learned: [], ledger: [], tasks: [], orders: [], subscriptions: [], reviewed: [], settings });
@@ -75,6 +81,15 @@ function load(): ShopData {
 }
 
 let state: ShopData = load();
+
+/** Change which book is open; the language and voice settings come along. */
+function switchTo(m: Mode) {
+  const keep = state.settings;
+  mode = m; KEY = keyOf(m); lastRaw = null;
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* one session only */ }
+  const next = load();
+  state = { ...next, settings: { ...next.settings, lang: keep.lang, script: keep.script, speak: keep.speak } };
+}
 const listeners = new Set<() => void>();
 
 /** Another tab, the lock screen or the bubble may have saved something: pick it up first. */
@@ -111,10 +126,19 @@ export const store = {
   sync,
   subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
   update: (fn: (s: ShopData) => ShopData) => { sync(); set(fn(state)); },
-  reset: () => set(logged(demoShop(state.profile?.trade ?? 'kirana', state.settings), 'demo_reset')),
+  /** Open the sample book of the current trade (never touches the owner's own book). */
+  reset: () => { const t = state.profile?.trade ?? 'kirana'; switchTo('sample'); set(logged(demoShop(t, state.settings), 'demo_reset', t)); },
+  mode: () => mode,
+  /** Switch between the owner's business and the sample. A sample opens with the salon if empty. */
+  setMode(m: Mode) {
+    if (m === mode) return;
+    switchTo(m);
+    if (m === 'sample' && !state.profile?.setUp) set(logged(demoShop('salon', state.settings), 'demo_reset', 'salon'));
+    else listeners.forEach((l) => l());
+  },
   startEmpty: () => set(logged({ ...emptyShop(state.settings), profile: state.profile }, 'start_empty')),
   /** The sample book of a trade (replaces what is on this phone: the caller asks first). */
-  loadDemo: (trade: TradeId) => set(logged(demoShop(trade, state.settings), 'demo_reset', trade)),
+  loadDemo: (trade: TradeId) => { switchTo('sample'); set(logged(demoShop(trade, state.settings), 'demo_reset', trade)); },
   /** Name and trade. Switching trade keeps every customer, entry, order and booking. */
   setProfile(p: Partial<Profile>) { sync(); set(logged({ ...state, profile: { trade: 'other', setUp: false, ...state.profile, ...p } }, 'settings', `business: ${p.trade ?? ''} ${p.name ?? ''}`.trim())); },
   saveFailed: () => saveFailed,

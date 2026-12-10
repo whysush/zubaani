@@ -60,9 +60,10 @@ test('laundry: "12 kapde press" counts pieces and prices them from the price lis
 
 test('ready, then handed over with the balance paid in cash', () => {
   let r = chat(shop('tailor'), 'Riya ka blouse 450 advance 200 Monday tak', 'haan');
+  // no money moves, so it is saved at once (with Undo), never a second question
   r = chat(r.s, 'Riya ka blouse ready');
-  assert.match(r.last.en, /mark Ready/);
-  r = chat(r.s, 'Riya ka blouse ready', 'haan');
+  assert.match(r.last.en, /Ready\./);
+  assert.ok(r.last.savedIds?.length, 'can be undone');
   assert.equal(r.s.jobs![0].stages[r.s.jobs![0].stage], 'Ready');
   assert.ok(r.last.chips?.some((c) => c.value.startsWith('#wa:')), 'offers the WhatsApp message');
   r = chat(r.s, 'Riya ka blouse de diya');

@@ -144,7 +144,7 @@ function Nicknames({ id }: { id: string }) {
 const ADDRESS = [['flat', 'flatNo'], ['building', 'building'], ['place', 'area'], ['landmark', 'landmark']] as const;
 
 /** Add a customer, or change one. Every part of the address is optional. */
-function CustomerForm({ customer, done }: { customer?: Customer; done: () => void }) {
+export function CustomerForm({ customer, done }: { customer?: Customer; done: () => void }) {
   const { t } = useT();
   const shop = useShop();
   const [v, setV] = useState({ name: customer?.name ?? '', flat: customer?.flat ?? '', building: customer?.building ?? '', place: customer?.place ?? '', landmark: customer?.landmark ?? '', phone: customer?.phone ?? '', nick: '' });
@@ -452,7 +452,7 @@ export function SettingsTab() {
             <button onClick={() => navigator.clipboard?.writeText(words.join('\n')).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, (e) => setNote(String(e)))} className="btn bg-white w-full">{copied ? '✓ Copied' : 'Copy for Flow dictionary'}</button>
           </div>
         </details>
-        <button onClick={async () => { if (confirm(t('eraseSure')) && (await askPin('erase'))) store.reset(); }} className="flex min-h-[60px] w-full items-center justify-between py-2.5 text-start text-[17px]">Load sample data<Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" /></button>
+        <button onClick={() => store.reset()} className="flex min-h-[60px] w-full items-center justify-between py-2.5 text-start text-[17px]">Open a sample business<Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" /></button>
       </Group>
       {note && <div role="status" className="rounded-2xl bg-fill p-4 text-[15px]">{note}</div>}
       <ExportCard onPrint={setPrintJob} />

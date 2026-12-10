@@ -130,6 +130,8 @@ const STOP = set(`
   packet pkt packets kg kilo litre liter ltr bottle botal piece pcs dabba box pack
   saaman saman samaan item cheez
   aadha adha
+  aaya aya aayi ayi aai mili cleared settled jaldi
+  umm um hmm hm uh uhh woh wo accha acha achha arre arey matlab bas yaar owes owe owed
 `);
 
 NOT_A_NAME.forEach((w) => STOP.add(w)); // "unke khate mein 300" has no customer called "Unke"
@@ -154,7 +156,7 @@ const RX = {
   buy: P('kharidna', 'kharidni', 'kharid lo', 'kharido', 'lana hai', 'laana hai', 'lani hai', 'le aana', 'leke aana', 'out of stock', 'running out', 'running low', 'run out', 'is finished', 'are finished', 'is over', 'we need more', 'stock kam'),
   taken: P('le gaye', 'le gayi', 'le gaya', 'liya', 'liye', 'took', 'taken', 'bought'),
   settle: P('clear', 'settle', 'saaf kar', 'chukta', 'poora hisaab', 'pura hisab', 'hisaab barabar', 'full payment', 'khata band', 'nil kar'),
-  balance: P('kitna', 'kitne', 'kitni', 'how much', 'balance', 'baaki hai', 'baaki hain', 'baki hai', 'kya baaki', 'bacha hai', 'dikhao', 'dikha do', 'show', 'owe'),
+  balance: P('hisaab batao', 'hisaab bata do', 'hisaab bolo', 'hisaab kya hai', 'kitna hua', 'kitna', 'kitne', 'kitni', 'how much', 'balance', 'baaki hai', 'baaki hain', 'baki hai', 'kya baaki', 'bacha hai', 'dikhao', 'dikha do', 'show', 'owe'),
   view: P('dikhao', 'dikha do', 'show', 'khol', 'kholo', 'open'),
   payment: P('ne bheje', 'ne bheja', 'ne bheji', 'ne bhej diye', 'ne bhej diya', 'ne transfer kiye', 'ne transfer kiya', 'ne transfer kar diye', 'ne send kiye', 'ne diye', 'ne de diye', 'ne diya', 'ne die', 'ne de die', 'de gaye', 'de gayi', 'de gai', 'de gaya', 'de diye', 'jama', 'paid', 'pay kiya', 'pay kar diya', 'mil gaye', 'mile', 'received', 'gave', 'chukaye', 'lautaye', 'wapas kiye', 'wapas diye', 'payment'),
   credit: P('likho', 'likh do', 'likh lo', 'likhna', 'likh', 'add', 'jodo', 'jod do', 'udhaar', 'udhar', 'credit', 'khaate mein', 'khate mein', 'khate me', 'khaate me', 'khata mein', 'le gaye', 'le gayi', 'le gaya', 'liya', 'liye', 'daal do', 'dal do', 'chadha do', 'chadhao', 'put'),
@@ -465,7 +467,7 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
   const verb = firstVerb(tokens, side);
   const onlyToday = dates.size > 0 && [...dates].every((i) => ['aj', 'today', 'abhi'].includes(tokens[i]?.n ?? ''));
   const type = force ?? deliveryType ?? khataType?.type ?? stockType?.type ?? detectIntent(nt, {
-    hasCustomer, hasMoney: money.length > 0, hasProduct: productSpans.length > 0, hasRange: range !== null,
+    hasCustomer, guessed: !!byName && byName.match.status === 'guess', hasMoney: money.length > 0, hasProduct: productSpans.length > 0, hasRange: range !== null,
     numbersLeft: findNumbers(tokens, dates).length > 0, onlyToday,
     half: half.size > 0, source, off: off.size > 0, dated: dates.size > 0, ahead: isAhead(text, lang), verb, tokens,
     content: tokens.some((t, i) => !side.has(i) && !off.has(i) && !!t.src && (!STOP.has(t.n) || t.n === SUPPLIER) && !/^[\d₹]/.test(t.raw)),
@@ -735,6 +737,7 @@ function specialTodo(text: string, nt: string, tokens: Token[], ctx: Ctx, lang: 
 
 interface Signs {
   hasCustomer: boolean; hasMoney: boolean; hasProduct: boolean; hasRange: boolean;
+  guessed?: boolean;          // a name that sounds like a customer, not sure enough to count as one
   half: boolean;
   source: Source;             // who the money or goods came from
   off: boolean;               // "hatado", "kam karo", "remove" …
@@ -757,6 +760,8 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   if (asksForList(nt) && !(hasCustomer && has(nt, RX.balance))) return 'list_tasks';
   if (!hasMoney || !s.numbersLeft) { const c = s.change(); if (c && !reminder) return c; }
   if (isExplicitTodo(nt) && !(entry && hasMoney && hasCustomer) && s.content) return 'add_reminder';
+  // "parso supplier ko payment karna hai", "bijli ka bill bharna hai": a payment still to make is a to-do
+  if (/ (?:payment|pement|bill|emi|rent|kiraya|fees) (?:karna|karni|karne|dena|deni|dene|bharna|bharni|jama karna) /.test(nt) && !/ (?:ne|se) /.test(nt)) return 'add_reminder';
 
   // "Ramesh ke khate se 120 hatado": take it off what Ramesh owes. Never an addition,
   // and never "undo the last entry", which may be somebody else's.
@@ -773,6 +778,8 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   if (has(nt, RX.delivery) && (hasCustomer || / ghar /.test(nt)) && (hasProduct || (!hasMoney && !reminder && !has(nt, RX.order)))) return 'add_delivery';
   // "Pappu ka khata kholo" shows his account
   if (hasCustomer && !hasMoney && / (?:khata|khate|acount) /.test(nt) && / (?:kholo|khol|kholdo|kholna|open) /.test(nt) && !s.dated && !reminder) return 'get_balance';
+  // "Ramesh ka hisaab": his account
+  if (hasCustomer && !hasMoney && / (?:hisab|khata) (?:batao|bolo|dikhao|kya hai|kitna hai)? ?$/.test(nt) && !s.dated && !reminder && !has(nt, RX.share)) return 'get_balance';
   if (reminder) return 'add_reminder';
   if (has(nt, RX.order)) return 'add_to_order_list';
   // things to buy go on the order list, unless there is a date to remember
@@ -783,7 +790,7 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   const back = paidBack(s.tokens, nt);
   const debt = / (?:udhar|udhari|paisa|paise|pese|raqam|rakam|hisab|khata|dues|amount|money|due|balance|karz|karza) /.test(nt);
   if (hasCustomer && back && !hasMoney && didNotHappen(s.tokens)) return null; // "udhari nahi chukayi"
-  if (hasCustomer && !s.ahead && !saysAdd(s.tokens) && !s.off && !didNotHappen(s.tokens) && !reminder) {
+  if ((hasCustomer || (s.guessed && hasMoney)) && !s.ahead && !saysAdd(s.tokens) && !s.off && !didNotHappen(s.tokens) && !reminder) {
     if (hasMoney && shopGave(s.tokens, nt) && (back || / (?:diye|diya|die|dia) /.test(nt))) return 'add_credit';
     const gave = back || has(nt, RX.payment) || / (?:diye|diya|die|dia|paid|gave) /.test(nt);
     if (!shopGave(s.tokens, nt) && !hasMoney && gave && s.half && !hasProduct) return 'record_payment';
@@ -815,6 +822,10 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   if (hasMoney && / ne /.test(nt) && !/ ko /.test(nt) && / (?:bheje|bheja|bheji|bhejdiye|bhejdiya) /.test(nt) && !s.ahead) return 'record_payment';
   // "X ne <amount> diye" — the verb usually comes after the amount
   const gavePayment = / ne /.test(nt) && / (diye|diya|die|dia|de|diyo) /.test(nt) && !has(nt, RX.credit);
+  // "Anjali ka 200 aaya", "Neha ke 500 aa gaye", "Kavita 500 diye": money came in from her. Said in a hurry,
+  // without "ne" or "se"; "ko" ("Kavita ko 500 diye") is the shop giving, and stays a credit.
+  if ((hasCustomer || s.guessed) && hasMoney && !s.ahead && !has(nt, RX.credit) && !/ (?:ko|to) /.test(nt) && !shopGave(s.tokens, nt) && !didNotHappen(s.tokens) &&
+    (/ (?:aaya|aya|aaye|aye|aayi|ayi|agaye|aagaye|aagaya|aagayi|diye|diya|die|dia|diyi|mila|mili|cleared|settled|clear) /.test(nt) || / (?:a|aa|mil) ga(?:ye|ya|yi|i) /.test(nt)) && !has(nt, RX.balance)) return 'record_payment';
   if (has(nt, RX.balance) && !has(nt, RX.payment) && !gavePayment) return 'get_balance';
   if (has(nt, RX.payment) || gavePayment) return 'record_payment';
   if (has(nt, RX.credit)) return 'add_credit';

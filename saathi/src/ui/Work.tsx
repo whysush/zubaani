@@ -147,7 +147,7 @@ export function SettleSheet({ title, due, onPick, close }: { title: string; due:
   );
 }
 
-function JobForm({ done }: { done: () => void }) {
+export function JobForm({ done }: { done: () => void }) {
   const shop = useShop();
   const trade = tradeOf(shop.profile?.trade);
   const cfg = layoutOf({ ...shop.profile, features: ['jobs'] }).job!;
@@ -264,7 +264,7 @@ export function BookingCard({ b, open, compact = false }: { b: Booking; open?: (
   );
 }
 
-function BookingForm({ day, done }: { day: number; done: () => void }) {
+export function BookingForm({ day, done }: { day: number; done: () => void }) {
   const shop = useShop();
   const trade = tradeOf(shop.profile?.trade);
   const booking = layoutOf({ ...shop.profile, features: ['bookings'] }).booking!;

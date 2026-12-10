@@ -158,7 +158,7 @@ export function LevelMeter() {
   return <div role="status" className="py-2 text-[17px] text-muted">{t('thinking')}</div>;
 }
 
-/** Listening: a full white screen with the words as they are heard. */
+/** Listening: a small panel above the talk bar, with the words as they are heard. */
 export function ListeningScreen() {
   const a = useAssistantCtx();
   const { listening, opening, level, interim } = a.mic;
@@ -167,20 +167,21 @@ export function ListeningScreen() {
   const words = interim ? heard(interim) : '';
   const cut = words.lastIndexOf(' ');
   return (
-    <div data-testid="listening" className="absolute inset-0 z-40 flex flex-col items-center bg-white px-8 pb-10 pt-16 text-center">
-      <div className="text-[15px] text-muted">Listening… <span className="text-ink">Sun raha hoon</span></div>
-      <div data-testid="interim" className="mt-12 min-h-[80px] text-[30px] font-medium leading-snug">
-        {words ? <>{cut > 0 ? words.slice(0, cut + 1) : ''}<span className="text-[#B5B5B5]">{cut > 0 ? words.slice(cut + 1) : words}…</span></> : <span className="text-[#B5B5B5]">Say it in your language</span>}
+    <div data-testid="listening" className="sheet-in absolute inset-x-0 bottom-full z-30 rounded-t-[28px] bg-white px-6 pb-3 pt-4 shadow-sheet">
+      <div className="flex items-center gap-4">
+        <button type="button" aria-label="Stop listening" onClick={() => a.mic.stop()} className="relative grid h-14 w-14 shrink-0 place-items-center rounded-full bg-ink text-white">
+          <span className="ring absolute inset-0 rounded-full bg-[#BDBDBD]" />
+          <span className="ring ring-2 absolute inset-0 rounded-full bg-[#BDBDBD]" />
+          <span className="absolute inset-0 rounded-full bg-ink" style={{ transform: `scale(${1 + Math.min(level, 1) * 0.15})` }} />
+          <Icon name="mic" size={24} className="relative" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] text-muted">{opening && !listening ? 'Starting the mic…' : 'Listening… tap to stop'}</div>
+          <div data-testid="interim" className="line-clamp-2 text-[20px] font-medium leading-snug">
+            {words ? <>{cut > 0 ? words.slice(0, cut + 1) : ''}<span className="text-[#9A9A9A]">{cut > 0 ? words.slice(cut + 1) : words}</span></> : <span className="text-[#B5B5B5]">Say it in your language…</span>}
+          </div>
+        </div>
       </div>
-      <div className="flex-1" />
-      <button type="button" aria-label="Stop" onClick={() => a.mic.stop()} className="relative grid h-[120px] w-[120px] place-items-center rounded-full bg-ink text-white">
-        <span className="ring absolute inset-0 rounded-full bg-[#BDBDBD]" />
-        <span className="ring ring-2 absolute inset-0 rounded-full bg-[#BDBDBD]" />
-        <span className="absolute inset-0 rounded-full bg-ink" style={{ transform: `scale(${1 + Math.min(level, 1) * 0.12})` }} />
-        <Icon name="mic" size={40} className="relative" />
-      </button>
-      <button type="button" onClick={() => a.mic.stop()} className="btn-soft btn-big mt-8 w-40">Stop</button>
-      <div className="mt-6 text-[14px] text-muted">Hold the phone close in a noisy shop</div>
     </div>
   );
 }
