@@ -16,6 +16,7 @@ import { lookupProduct, matchCustomer } from './match';
 import { collectionList } from './collect';
 import { deliveryGroups, pausedOn, ruleFallsOn, ruleOf } from './deliveries';
 import { extraStep } from './extra';
+import { dashStep, withPrefix } from './dash';
 
 export interface WorkCtx extends EngineCtx {
   jobs?: Job[];
@@ -62,7 +63,7 @@ const UNIT_AFTER = W('kapde kapda kapdon piece pieces pc pcs kg kilo thali plate
 const CREDIT_WORDS = W('udhaar udhar baaki baki likho likh likhdo khata khaate');
 const TODO_WORDS = W('yaad remind reminder dilana call phone karna karni karne jaana jana lana lena');
 const BRIEF = [/\b(aaj|today)\b.*\b(kya|kaun|kaunsa|plan|schedule|kaam|hai|brief)\b/i, /\bwhat'?s (on )?today\b/i, /\b(my|mera|meri) (day|din)\b/i, /^(today|aaj)\??$/i, /\bbrief\b/i];
-const STOP = W('ke ka ki ko ne se mein me par pe aur bhi to hai hain tha thi the ho hua liye liya lie wala wale wali ji please kal aaj parso tak tomorrow today by at on for the a an of is and order naya nayi new');
+const STOP = W('ke ka ki ko ne se mein me par pe aur bhi to hai hain tha thi the ho hua liye liya lie wala wale wali ji please kal aaj parso tak tomorrow today by at on for the a an of is and order naya nayi new dena deni dene dedena chahiye chahie karna karni karne banani banane');
 
 export const say = (lang: Lang, tone: Reply['tone'], en: string, hi: string, extra: Partial<Reply> = {}): Reply =>
   ({ lang, tone, en, text: lang === 'hi' ? hi : en, speech: lang === 'hi' ? hi : en, ...extra });
@@ -221,7 +222,8 @@ function understand(state: EngineState, text: string, ctx: WorkCtx, source: Sour
   const B = isOn(ctx.profile, 'bookings') ? bookingCfg(trade) : undefined;
   const J = isOn(ctx.profile, 'jobs') ? jobCfg(trade) : undefined;
   const now = ctx.now?.getTime() ?? Date.now();
-  if (BRIEF.some((re) => re.test(text))) return done(state, brief(ctx, lang, now));
+  // "aaj Priya ka plan nahi" is a day off, not "what is today's plan"
+  if (BRIEF.some((re) => re.test(text)) && !/\b(?:nahi|nahin|band|chhutti|skip|mat)\b/i.test(text)) return done(state, brief(ctx, lang, now));
   const r = read(text, ctx);
   if (!r.toks.length) return null;
   const q = question(state, text, r, ctx, now);
@@ -235,10 +237,10 @@ function understand(state: EngineState, text: string, ctx: WorkCtx, source: Sour
   const booked = (ctx.bookings ?? []).filter((b) => b.status === 'booked');
   const not = any(r, NOT);
   const isReady = any(r, READY) || (any(r, MADE) && any(r, GONE));
-  const isGiven = !not && (any(r, GIVE) || (any(r, TOOK) && (any(r, GONE) || r.n.has('le') || r.n.has('picked') || r.n.has('collected'))) || (r.n.has('le') && any(r, GONE)));
+  const isGiven = !not && (any(r, GIVE) || (any(r, TOOK) && (any(r, GONE) || r.n.has('le') || r.n.has('picked') || r.n.has(norm('collected')))) || (r.n.has('le') && any(r, GONE)));
   const isCame = any(r, CAME);
   const isDone = any(r, DONE) && !isGiven;
-  const noShow = (not && (isCame || r.n.has('come') || r.n.has('aana') || r.n.has('ayi'))) || any(r, NOSHOW) || /no[\s-]?show/i.test(text);
+  const noShow = (not && (isCame || r.n.has('come') || r.n.has(norm('aana')) || r.n.has('ayi'))) || any(r, NOSHOW) || /no[\s-]?show/i.test(text);
   const cancels = any(r, CANCEL);
 
   if (!amounts.length && (noShow || cancels) && booked.length) {
@@ -739,8 +741,14 @@ export function chatter(state: EngineState, text: string, ctx: WorkCtx): Result 
 /** Orders and bookings first; everything else (khata, to-dos, deliveries, stock) as before. */
 export function saathiStep(state: EngineState, input: Input, ctx: WorkCtx): Result {
   if (input.kind === 'cancel' && state.work) return done(state, say(state.lang, 'info', 'Nothing saved.', 'Kuch save nahi hua.'));
+  if (input.kind === 'text' && state.phase.k === 'idle' && state.prefix && !state.work) {
+    // the answer to a follow-up question ("What is the order?"), read with the start in front
+    const p = withPrefix(state, input.text)!;
+    if (!p.text) return done(p.state, say(state.lang, 'info', 'Okay. Nothing saved.', 'Theek hai. Kuch save nahi hua.'));
+    state = p.state; input = { ...input, text: p.text };
+  } else if (state.prefix) state = { ...state, prefix: undefined };
   if (input.kind === 'text' && state.phase.k === 'idle' && input.text.trim()) {
-    const r = extraStep(state, input.text, ctx, input.source) ?? workStep(state, input, ctx) ?? chatter(state, input.text, ctx);
+    const r = dashStep(state, input.text, ctx, input.source) ?? extraStep(state, input.text, ctx, input.source) ?? workStep(state, input, ctx) ?? chatter(state, input.text, ctx);
     if (r) return r;
   }
   return step({ ...state, work: undefined }, input, ctx);
@@ -832,7 +840,7 @@ export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>;
       return ask(state, { at: 'confirm', d: { k: 'plan_resume', subId: sub.id } as unknown as Draft, card: say(lang, 'confirm', `Start ${name}'s ${sub.item} again from tomorrow?`, `${name} ka ${sub.item} kal se phir shuru karein?`, { chips: yesNo(lang) }) });
     }
     if (has(SKIP_WORDS) && !amounts.some((x) => x.value >= 50 && !UNIT_DAYS.has(r.toks[x.end]?.n ?? ''))) {
-      if (has(STOP_FOR_GOOD) || (r.n.has('band') && !amounts.length && !r.n.has('kal') && !r.n.has('aaj') && !r.n.has('tomorrow') && !r.n.has('today'))) {
+      if (has(STOP_FOR_GOOD) || (r.n.has('band') && !amounts.length && !r.n.has('kal') && !r.n.has(norm('aaj')) && !r.n.has(norm('tomorrow')) && !r.n.has('today'))) {
         return ask(state, { at: 'confirm', d: { k: 'plan_stop', subId: sub.id } as unknown as Draft, card: say(lang, 'confirm', `Stop ${name}'s ${sub.item}? It can be started again.`, `${name} ka ${sub.item} band karein? Baad mein phir shuru ho sakta hai.`, { chips: yesNo(lang) }) });
       }
       const span = skipSpan(r, now);
@@ -844,13 +852,13 @@ export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>;
   // a new plan: "roz lunch tiffin 90", "fees 1500 har mahine", "membership 1000 monthly"
   const daily = has(REPEAT_DAILY) || /\b(har|every)\s+(din|day)\b/i.test(r.text);
   const monthly = has(REPEAT_MONTHLY) || /\b(har|every|per)\s+(mahine|mahina|month)\b/i.test(r.text);
-  if (isOn(ctx.profile, 'plans') && trade.id !== 'kirana' && trade.id !== 'dairy' && (daily || monthly) && amounts.length && !has(BILL_WORDS) && !has(SKIP_WORDS)) {
+  if (isOn(ctx.profile, 'plans') && ((trade.id !== 'kirana' && trade.id !== 'dairy') || r.n.has('plan')) && (daily || monthly) && amounts.length && !has(BILL_WORDS) && !has(SKIP_WORDS)) {
     const who = whoIn(r, ctx, new Set());
     const list = servicesOf(ctx.profile, trade);
     const service = findService(list, r.toks.map((t) => t.n));
     const rate = amounts.reduce((mx, x) => Math.max(mx, x.value), 0);
     const used = new Set([...(who?.idx ?? []), ...amounts.flatMap((x) => Array.from({ length: x.end - x.start }, (_, k) => x.start + k))]);
-    const rest = r.toks.filter((t, i) => !used.has(i) && !STOP.has(t.n) && !REPEAT_DAILY.has(t.n) && !REPEAT_MONTHLY.has(t.n) && !MONEY_WORDS.has(t.n) && !/^(har|every|din|day|rupay|rupaye|rs)$/i.test(t.raw) && !/^\d/.test(t.raw));
+    const rest = r.toks.filter((t, i) => !used.has(i) && !STOP.has(t.n) && !REPEAT_DAILY.has(t.n) && !REPEAT_MONTHLY.has(t.n) && !MONEY_WORDS.has(t.n) && !/^(har|every|din|day|rupay|rupaye|rs|plan)$/i.test(t.raw) && !/^\d/.test(t.raw));
     const item = service?.name ?? (titleCase(rest.map((t) => t.raw).join(' ')) || planCfg(trade).one);
     const sub: import('./types').Subscription = { id: newId('sub'), customerId: '', item: item.slice(0, 40), schedule: '', repeat: monthly && !daily ? 'monthly' : 'daily', qty: 1, start: dayStart(now), rate, pauses: [], createdAt: now, source };
     const d: Extract<PlanDraft, { k: 'plan_new' }> = { k: 'plan_new', sub, who: { name: '' } };
@@ -914,7 +922,7 @@ function skipSpan(r: { toks: Token[]; n: Set<string>; nums: NumberSpan[] }, now:
   const n = r.nums.find((x) => UNIT_DAYS.has(r.toks[x.end]?.n ?? '') || /^(hafta|hafte|week|weeks)$/.test(r.toks[x.end]?.n ?? ''));
   const weeks = n && /^(hafta|hafte|week|weeks)$/.test(r.toks[n.end]?.n ?? '');
   const len = n ? Math.min(60, Math.max(1, Math.round(n.value * (weeks ? 7 : 1)))) : 1;
-  const fromToday = r.n.has('aaj') || r.n.has('today') || (r.n.has('abhi') && !r.n.has('kal')) || (['aayi', 'aaya', 'aaye', 'aai', 'came'].some((w) => r.n.has(norm(w))) && !r.n.has('kal') && !r.n.has('parso'));
+  const fromToday = r.n.has(norm('aaj')) || r.n.has('today') || (r.n.has('abhi') && !r.n.has('kal')) || (['aayi', 'aaya', 'aaye', 'aai', 'came'].some((w) => r.n.has(norm(w))) && !r.n.has('kal') && !r.n.has('parso'));
   const start = fromToday ? today : r.n.has('parso') ? today + 2 * DAYMS : today + DAYMS;
   return { from: start, to: start + (len - 1) * DAYMS + (DAYMS - 1) };
 }

@@ -307,6 +307,10 @@ export function applyOne(s: ShopData, e: Effect): ShopData {
       const next = { ...j, stage: e.stage, log: [...j.log, { stage: e.stage, at: e.at, change: e.change, from: j.stage }], status: last ? 'done' as const : 'open' as const, doneAt: last ? e.at : undefined, settled: last ? e.settled : j.settled };
       return { ...s, jobs: (s.jobs ?? []).map((x) => (x.id === e.id ? next : x)) };
     }
+    case 'job_cancel':
+      return { ...s, jobs: (s.jobs ?? []).map((j) => (j.id === e.id ? { ...j, status: 'cancelled' as const, doneAt: e.at } : j)) };
+    case 'booking_move':
+      return { ...s, bookings: (s.bookings ?? []).map((b) => (b.id === e.id ? { ...b, at: e.at } : b)) };
     case 'booking':
       if (e.booking.key && (s.bookings ?? []).some((x) => x.key === e.booking.key)) return s;
       return { ...s, bookings: [...(s.bookings ?? []), e.booking] };

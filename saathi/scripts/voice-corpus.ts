@@ -22,7 +22,13 @@ export type Want =
   | { k: 'share'; who: string }           // their statement sent on WhatsApp
   | { k: 'page'; page: string }           // a page of the app opened
   | { k: 'done_task' }                    // an open to-do ticked off
-  | { k: 'bought' };                      // stock bought
+  | { k: 'bought' }                       // stock bought
+  | { k: 'job_cancel' }                   // an order called off
+  | { k: 'moved' }                        // an appointment moved
+  | { k: 'address'; who: string }         // an address saved
+  | { k: 'order_list' }                   // something put on the buying list
+  | { k: 'plan'; who: string; rate: number } // a regular plan started at this rate
+  | { k: 'skip'; day: number };           // a plan's day off, this many days from today
 export interface Case { trade: TradeId; cat: string; say: string[]; want: Want }
 
 const AMTS: [string, number][] = [
@@ -156,7 +162,9 @@ export function corpus(): Case[] {
       NEWJOB.forEach((tpl, k) => {
         const c = pick(people, k + 3), sv = pick(svc.length ? svc : t.services, k);
         const p = String(sv?.price ? sv.price * 2 : 600);
-        out.push({ trade: t.id, cat: 'newjob', say: [tpl.replace('{n}', first(c.name)).replace('{s}', (sv?.name ?? 'order').toLowerCase()).replace('{p}', p).replace('{v}', String(Math.min(100, Math.floor(Number(p) / 4))))], want: { k: 'job', who: c.name } });
+        // with no named service and no price the sentence says nothing about the order, so the right answer is to ask what it is
+        const empty = !sv?.name && !tpl.includes('{p}');
+        out.push({ trade: t.id, cat: 'newjob', say: [tpl.replace('{n}', first(c.name)).replace('{s}', (sv?.name ?? 'order').toLowerCase()).replace('{p}', p).replace('{v}', String(Math.min(100, Math.floor(Number(p) / 4))))], want: empty ? { k: 'ask' } : { k: 'job', who: c.name } });
       });
     }
     if (t.modules.includes('bookings')) {
@@ -278,6 +286,68 @@ export function corpus(): Case[] {
       EV_DONE.forEach(([add, fin]) => e([add, 'haan', fin], { k: 'done_task' }));
       EV_BOUGHT.forEach((q) => e([q], { k: 'bought' }));
     }
+    // ---- the dashboard by command: orders, appointments, customers, to-dos, buying list, the day
+    {
+      const d = (say: string[], want: Want) => out.push({ trade: t.id, cat: 'dashboard', say, want });
+      const n = first(people[0].name), nm = people[0].name;
+      const EG: Record<string, string> = { tailor: 'blouse 450 Friday tak', bakery: 'chocolate cake 800 Saturday', laundry: '12 kapde press 120 kal tak', repair: 'screen badalna 1500 kal tak', tiffin: '50 thali 4000 Sunday', homeservice: 'AC service 600 kal' };
+      ['kitne customers hain', 'how many customers do I have', 'din ka haal batao', 'kya urgent hai', 'customer list dikhao'].forEach((q) => d([q], { k: 'info' }));
+      d([`${n} ka address kya hai`], { k: 'info' });
+      d([`${n} ka address 302 Sai Residency hai`], { k: 'address', who: nm });
+      d([`${n} ka address B-12 Green Park save karo`], { k: 'address', who: nm });
+      ['add a to-do call plumber', 'new task bank jaana', 'create a reminder pay the electricity bill'].forEach((q) => d([q], { k: 'task' }));
+      if (t.modules.includes('stock')) ['add rice to shopping list', 'buying list mein aata daalo', 'shopping list mein 2 kilo dal likho'].forEach((q) => d([q], { k: 'order_list' }));
+      if (t.modules.includes('jobs') && EG[t.id]) {
+        const eg = EG[t.id];
+        d([`add new order for ${n}`, eg], { k: 'job', who: nm });
+        d([`create order for ${n} ${eg}`], { k: 'job', who: nm });
+        d([`${n} ka naya order likho`, eg], { k: 'job', who: nm });
+        d([`new order for ${n} ${eg}`], { k: 'job', who: nm });
+        ['kaunse orders pending hain', 'aaj kaunse orders dene hain', 'orders dikhao', 'kitne orders baaki hain', 'which orders are pending'].forEach((q) => d([q], { k: 'info' }));
+        const j = (s.jobs ?? []).find((x) => x.status === 'open');
+        const jn = j && s.customers.find((x) => x.id === j.customerId);
+        if (jn) {
+          d([`${first(jn.name)} ke order ka status kya hai`], { k: 'info' });
+          d([`${first(jn.name)} ka order kab tak hoga`], { k: 'info' });
+          d([`cancel ${first(jn.name)} order`], { k: 'job_cancel' });
+          d([`${first(jn.name)} ka order cancel karo`], { k: 'job_cancel' });
+          d([`${first(jn.name)} ka order ready ho gaya`], { k: 'helpful' });
+        }
+      }
+      if (t.modules.includes('bookings')) {
+        d([`book appointment for ${n} tomorrow at 4`], { k: 'booking', who: nm });
+        d([`add new booking for ${n}`, 'kal 11 baje'], { k: 'booking', who: nm });
+        d([`${n} ka appointment book karo`, 'parso 3 baje'], { k: 'booking', who: nm });
+        ['aaj ke appointments', 'kal kitne appointments hain', 'aaj kaunse appointments hain', 'appointments today'].forEach((q) => d([q], { k: 'info' }));
+        const NOW0 = new Date(2026, 11, 10, 11, 0).getTime();
+        const b = (s.bookings ?? []).filter((x) => x.status === 'booked' && x.at >= NOW0 && x.customerId).sort((a, z) => a.at - z.at)[0];
+        const bn = b && s.customers.find((x) => x.id === b.customerId);
+        if (bn) {
+          d([`${first(bn.name)} ka appointment parso shift karo`], { k: 'moved' });
+          d([`move ${first(bn.name)} appointment to friday 3 pm`], { k: 'moved' });
+          d([`${first(bn.name)} ka appointment kal 6 baje kar do shift`], { k: 'moved' });
+        }
+      }
+      if (t.modules.includes('plans')) {
+        d(['aaj kitne deliveries hain'], { k: 'info' });
+        // a plan started by command, in every trade with plans (kirana and dairy included)
+        const fresh = people.find((p) => !(s.subscriptions ?? []).some((x) => x.customerId === p.id && !x.stopped));
+        if (fresh) {
+          d([`start daily plan for ${first(fresh.name)} 90 rupees`], { k: 'plan', who: fresh.name, rate: 90 });
+          d([`${first(fresh.name)} ka naya plan shuru karo 120 rupay roz`], { k: 'plan', who: fresh.name, rate: 120 });
+          d([`${first(fresh.name)} ka kal band`], { k: 'info' });          // no plan: says so, no to-do
+          d([`${first(fresh.name)} ko aaj nahi chahiye`], { k: 'info' });
+        }
+        // a day off for somebody with a plan: aaj is today, kal is tomorrow
+        const sub = (s.subscriptions ?? []).find((x) => !x.stopped && (x.repeat ?? 'daily') === 'daily' && people.some((p) => p.id === x.customerId));
+        const sp = sub && people.find((p) => p.id === sub.customerId);
+        if (sp) {
+          d([`${first(sp.name)} ko aaj nahi chahiye`], { k: 'skip', day: 0 });
+          d([`aaj ${first(sp.name)} ka ${sub!.item.toLowerCase()} nahi`], { k: 'skip', day: 0 });
+          d([`${first(sp.name)} ka kal band`], { k: 'skip', day: 1 });
+        }
+      }
+    }
     if (t.modules.includes('jobs')) for (const q of INFO_JOBS) out.push({ trade: t.id, cat: 'query', say: [q], want: { k: 'info' } });
   }
   return out;
@@ -342,6 +412,12 @@ export function run(c: Case): Ran {
     case 'page': ok = !effects.length && r.out.some((o) => o.page === w.page); break;
     case 'done_task': ok = effects.some((e) => e.type === 'todo' && e.change.status === 'done'); break;
     case 'bought': ok = effects.some((e) => e.type === 'purchase'); break;
+    case 'job_cancel': ok = effects.some((e) => e.type === 'job_cancel'); break;
+    case 'moved': ok = effects.some((e) => e.type === 'booking_move'); break;
+    case 'address': ok = effects.some((e) => e.type === 'customer_info' && !!(e.change.flat || e.change.building || e.change.place) && isWho(e.customerId, w.who)); break;
+    case 'order_list': ok = effects.some((e) => e.type === 'order'); break;
+    case 'plan': ok = effects.some((e) => e.type === 'subscription' && e.next.rate === w.rate && isWho(e.next.customerId, w.who)); break;
+    case 'skip': { const day0 = new Date(2026, 11, 10).getTime() + w.day * 86400000; ok = effects.some((e) => e.type === 'pause' && e.pause.from === day0); break; }
   }
   // nothing said in passing may end up as the item: "— umm woh", "— aaya"
   const card = r.out.find((o) => o.tone === 'confirm')?.en ?? '';

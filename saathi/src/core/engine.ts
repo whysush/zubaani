@@ -76,7 +76,9 @@ export type Effect =
   | { type: 'job_stage'; id: string; stage: number; change: string; at: number; settled?: Job['settled'] }
   | { type: 'booking'; booking: Booking }
   | { type: 'booking_status'; id: string; status: Booking['status']; change: string; paid?: Booking['paid'] }
-  | { type: 'income'; income: Income };
+  | { type: 'income'; income: Income }
+  | { type: 'job_cancel'; id: string; at: number }     // an order called off
+  | { type: 'booking_move'; id: string; at: number }; // an appointment moved to a new time
 
 export type UndoTarget = { kind: 'ledger' | 'task' | 'order' | 'pause' | 'subscription' | 'purchase' | 'job' | 'job_stage' | 'booking' | 'booking_status' | 'income'; id: string; desc: string };
 
@@ -135,6 +137,7 @@ export interface EngineState {
   missed?: string; // the last sentence that was not understood: it can still be saved as a to-do
   card?: Reply;   // the read-back waiting for a yes or no
   work?: import('./work').WorkPending; // an order or booking card waiting for an answer (see work.ts)
+  prefix?: string; // a follow-up question was asked ("What is the order?"): the answer is read with this in front
 }
 
 export const initialEngine = (lang: Lang = 'hi'): EngineState => ({ phase: { k: 'idle' }, queue: [], failures: 0, lang });
