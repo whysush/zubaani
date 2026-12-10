@@ -1,6 +1,6 @@
 // Works offline after the first visit. Pages come from the network first (so updates
 // arrive), and hashed files in assets/ from the cache first (they never change).
-const CACHE = 'zubaani-v3';
+const CACHE = 'saathi-v2';
 // With these two headers the browser lets the built-in speech model use several
 // processor cores (about 3 times faster). GitHub Pages cannot send them itself.
 const isolated = (res) => {
@@ -13,8 +13,8 @@ const isolated = (res) => {
 };
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './icon.svg', './manifest.webmanifest'])).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(
-  // this site shares its domain with others: only ever delete our own old caches
-  caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('zubaani-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+  // this site shares its domain with others: only ever delete our own old caches (and the old Zubaani app's, which this replaced)
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => (k.startsWith('saathi-') || k.startsWith('zubaani-')) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return;
