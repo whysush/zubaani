@@ -114,7 +114,7 @@ npm run build:saathi        # saathi/dist
 
 ## Tests
 
-`npm run test:saathi`: 939 tests, all passing on 10 December 2026. They include:
+`npm run test:saathi`: 945 tests, all passing on 10 December 2026. They include:
 
 - Zubaani's original 916 tests, run against Saathi's copy of the engine.
 - New tests for orders, bookings, plans and bills: `tests/work.test.ts`.
