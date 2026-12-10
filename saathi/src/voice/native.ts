@@ -15,6 +15,9 @@ interface ZubaaniPlugin {
   setLockMic(o: { on: boolean }): Promise<{ on: boolean }>;
   syncReminders(o: { items: { id: string; at: number; title: string; text: string }[] }): Promise<void>;
   shareFile(o: { name: string; text: string }): Promise<void>;
+  /** The speech models inside the app, run natively (Saathi app). */
+  asrLoad(o: { langs: string[] }): Promise<void>;
+  asrRun(o: { lang: string; features: string; frames: number; valid: number }): Promise<{ scores: string; time: number; size: number }>;
   addListener(e: 'partial', f: (d: { text: string }) => void): Promise<PluginListenerHandle>;
   addListener(e: 'level', f: (d: { value: number }) => void): Promise<PluginListenerHandle>;
   addListener(e: 'result', f: (d: NativeResult) => void): Promise<PluginListenerHandle>;

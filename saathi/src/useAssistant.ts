@@ -10,7 +10,9 @@ import { PackLang, PACKS } from './core/lang/packs';
 import { Source } from './core/types';
 import { store, useShop } from './store';
 import { speak, stopSpeaking, warmSpeech } from './voice/speak';
-import { builtInSupported, checkPack } from './voice/builtin';
+import { builtInSupported, checkPack, downloadEars } from './voice/builtin';
+import { BUNDLED } from './voice/modelStore';
+import { native } from './voice/native';
 import { declineOffer, HeardBy, MicOutcome, useHoldToTalk } from './voice/mic';
 import { openWhatsApp, statementText } from './statement';
 import { corrected, micPressed, turn as pilotTurn } from './pilot';
@@ -117,7 +119,12 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   useEffect(() => { checkWispr(); }, []);
 
   // find out early what has been downloaded, so the first tap on the mic has no delay
-  useEffect(() => { if (builtInSupported()) checkPack(lang); }, [lang]);
+  useEffect(() => {
+    if (!builtInSupported()) return;
+    // the Android app: the models are inside it; make them ready on first start, no internet needed
+    if (BUNDLED && !native) { downloadEars(lang); return; }
+    checkPack(lang);
+  }, [lang]);
   const speakOn = useShop().settings.speak;
   useEffect(() => { if (speakOn && builtInSupported()) checkPack('voice').then(() => { if (lang === 'hi' || lang === 'en') warmSpeech(); }); }, [speakOn, lang]);
 

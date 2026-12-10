@@ -90,7 +90,9 @@ async function toPcm(chunks: Blob[]): Promise<Float32Array> {
  * the end. So there, "it is running" comes from the recorder's start event, and the level
  * and the pause from listening along. The text still comes from the recording itself.
  */
-const piecesAreLate = () => /Firefox\//.test(navigator.userAgent);
+const piecesAreLate = () => /Firefox\//.test(navigator.userAgent) || !!native;
+// (The Android app too: decoding the whole recording again every quarter second is slow in its
+// web view, so the end of a sentence was noticed a second late. The live level is enough there.)
 
 function listenAlong(s: Session, onLevel: (db: number, ms: number) => void) {
   const ctx = new AudioContext();
@@ -271,7 +273,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       cb.current(auto ? { kind: 'none' } : o);
     };
 
-    if (!native && builtInSupported()) {
+    if (builtInSupported()) {
       s.opening = true;
       await checkPack(s.lang);
       if (gaveUp()) return;
@@ -307,7 +309,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     window.setTimeout(() => { if (cur.current === s) stop(); }, HOLD_MAX_MS);
     if (!s.own) limit(); // the built-in model's time starts with its first sound
 
-    if (native) {
+    if (native && !s.own) {
       const r = await native.listen({ lang: langInfo(langRef.current).bcp47 }).catch(() => ({ started: false, reason: 'unsupported' as const }));
       if (r.started) { if (s.closed) native.cancelListening().catch(() => undefined); return; }
       if (cur.current === s) cur.current = null;

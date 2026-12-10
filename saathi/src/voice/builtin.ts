@@ -2,16 +2,20 @@
 // and "turn this sound into text" / "read this text aloud". It all happens on this device.
 import { useSyncExternalStore } from 'react';
 import { Lang } from '../core/lang/langs';
-import { native } from './native';
 import type { Job } from './model.worker';
-import { CorruptDownload, downloadPack, PackId, packReady, packSize, removePack, storageAvailable } from './modelStore';
+import { BUNDLED, CorruptDownload, downloadPack, PackId, packReady, packSize, removePack, storageAvailable } from './modelStore';
+import { native } from './native';
+import { certainty, decode, melFeatures, parseVocab, trimSilence } from './features';
 
 export interface PackState { status: 'checking' | 'none' | 'downloading' | 'ready'; percent: number; error?: 'space' | 'failed' }
 const NONE: PackState = { status: 'none', percent: 0 };
 const CHECKING: PackState = { status: 'checking', percent: 0 };
 const READY: PackState = { status: 'ready', percent: 100 };
 
-export const builtInSupported = () => !native && storageAvailable();
+// In the Android app too: the model is inside the app, so voice works offline from the start.
+export const builtInSupported = () => insideApp('hi') || storageAvailable();
+/** The Saathi Android app carries Hindi and English and runs them natively: nothing to download. */
+const insideApp = (id: PackId) => !!native && BUNDLED && (id === 'hi' || id === 'en');
 
 let packs: ReadonlyMap<PackId, PackState> = new Map();
 const watchers = new Set<() => void>();
@@ -21,6 +25,7 @@ export const packState = (id: PackId): PackState => packs.get(id) ?? CHECKING;
 const checks = new Map<PackId, Promise<void>>();
 /** Find out (once) whether a pack is already on this device. */
 export function checkPack(id: PackId): Promise<void> {
+  if (insideApp(id)) { if (packState(id).status !== 'ready') set(id, READY); return Promise.resolve(); }
   if (!builtInSupported()) return Promise.resolve();
   let c = checks.get(id);
   if (!c) {
@@ -145,11 +150,40 @@ async function loadEars(lang: Lang): Promise<unknown> {
   });
 }
 /** Get ready while the shopkeeper is still speaking. */
-export const warmUp = (lang: Lang) => { if (packState(lang).status === 'ready') loadEars(lang).catch(() => undefined); };
+export const warmUp = (lang: Lang) => {
+  if (insideApp(lang)) { native!.asrLoad({ langs: earsFor(lang).filter(insideApp) }).catch(() => undefined); return; }
+  if (packState(lang).status === 'ready') loadEars(lang).catch(() => undefined);
+};
+
+const SURE_ENOUGH = -0.2; // Hindi speech scores about -0.05 to -0.17 on the Hindi model; English speech about -0.4
+/** The app's own models: features and decoding here (as in the browser), the model itself natively. */
+async function transcribeInApp(pcm: Float32Array, lang: Lang): Promise<string> {
+  const { data, frames, valid } = melFeatures(trimSilence(pcm));
+  if (valid < 20) return '';
+  const features = toBase64(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  let text = '', sure = -Infinity;
+  // the chosen language first; the other only when the first is unsure (Hindi alone handles Hinglish)
+  for (const l of earsFor(lang).filter(insideApp)) {
+    if (sure > SURE_ENOUGH) break;
+    const r = await native!.asrRun({ lang: l, features, frames, valid });
+    const bytes = Uint8Array.from(atob(r.scores), (c) => c.charCodeAt(0));
+    const scores = new Float32Array(bytes.buffer, 0, r.time * r.size);
+    const vocab = parseVocab(await VOCABS[`./vocab/${l}.txt`]());
+    const c = certainty(scores, r.size, vocab);
+    if (c > sure) { sure = c; text = decode(scores, r.size, vocab); }
+  }
+  return text;
+}
+function toBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 
 export async function transcribe(pcm: Float32Array, lang: Lang): Promise<string> {
+  if (insideApp(lang)) return transcribeInApp(pcm, lang);
   await loadEars(lang);
-  return (await ears.use({ do: 'hear', pcm })) as string;
+  return (await ears.use({ do: 'hear', pcm: trimSilence(pcm) })) as string;
 }
 
 const loadMouth = () => mouth.load('voice', async () => ({ do: 'loadVoice' })).catch((e) => lost('voice', e));

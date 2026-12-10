@@ -114,3 +114,26 @@ export function decode(scores: Float32Array, size: number, vocab: Vocab): string
   }
   return out.replace(/<unk>/g, '').replace(/▁/g, ' ').replace(/\s+/g, ' ').trim();
 }
+
+/**
+ * Only the speech, with a little room either side: the silence before the first word and the
+ * pause that ended the sentence cost the model time and add nothing.
+ */
+export function trimSilence(pcm: Float32Array, margin = 0.3): Float32Array {
+  const step = RATE / 50; // 20 ms
+  const n = Math.floor(pcm.length / step);
+  if (n < 10) return pcm;
+  const db = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let k = i * step; k < (i + 1) * step; k++) sum += pcm[k] * pcm[k];
+    db[i] = 10 * Math.log10(sum / step + 1e-10);
+  }
+  const loud = Math.max(...db), floor = Math.max(loud - 35, -55);
+  let a = 0, b = n - 1;
+  while (a < n && db[a] < floor) a++;
+  while (b > a && db[b] < floor) b--;
+  if (a >= b) return pcm;
+  const pad = Math.round(margin * 50);
+  return pcm.subarray(Math.max(0, a - pad) * step, Math.min(n, b + 1 + pad) * step);
+}

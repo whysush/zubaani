@@ -23,7 +23,14 @@ const INDIC: Record<Exclude<Lang, 'en'>, [string, string]> = {
   pa: ['a02bd2a0b75d41bd26c9f1e6d7e520a8f83f468d', 'fc4b5b704338d3d83c9d67d7c44824e7d5c05d8e71c36a85de2dcc27a262a89c'],
 };
 
-const asr = (lang: Lang): ModelFile[] => (lang === 'en'
+// The Android app carries the Hindi and English models inside it (built with
+// VITE_BUNDLED_MODELS=1): they are read from the app itself, with no internet, on first start.
+export const BUNDLED = import.meta.env?.VITE_BUNDLED_MODELS === '1';
+const BUNDLED_LANGS: Lang[] = ['hi', 'en'];
+export const bundledFile = (lang: Lang) => `asr-${lang}.int8.onnx`;
+const isLocal = (f: ModelFile) => !/^https?:/.test(f.url);
+const asr = (lang: Lang): ModelFile[] => (BUNDLED && BUNDLED_LANGS.includes(lang) ? asrRemote(lang).map((f) => ({ ...f, url: `${import.meta.env?.BASE_URL ?? '/'}models/${bundledFile(lang)}` })) : asrRemote(lang));
+const asrRemote = (lang: Lang): ModelFile[] => (lang === 'en'
   // NVIDIA NeMo Conformer CTC (Apache-2.0)
   ? [{ url: `${HF}csukuangfj/sherpa-onnx-nemo-ctc-en-conformer-medium/resolve/1ff1f9cf6cc2ec9f7b57c21d8e3d6262be2942ab/model.int8.onnx`, size: 67632742, sha: 'c6a9ebcdd25bd7a4609ab64e694ce91b7e2503f4a8c77df6daca405b2734df6a' }]
   : [{ url: `${HF}OpenVoiceOS/ai4bharat-indicconformer-${lang}-onnx/resolve/${INDIC[lang][0]}/model.int8.onnx`, size: 137677313, sha: INDIC[lang][1] }]);
@@ -111,7 +118,13 @@ export async function downloadPack(id: PackId, signal: AbortSignal, onProgress: 
   const add = (n: number) => { total += n; onProgress(total); };
   for (const f of packFiles(id)) {
     if (await c.match(keyOf(f, 'ok'))) { add(f.size); continue; }
-    for (let i = 0; i < pieces(f); i++) {
+    if (isLocal(f)) {
+      // inside the app: one read, no ranges, no retries
+      const all = new Uint8Array(await (await fetch(f.url, { signal })).arrayBuffer());
+      if (all.length !== f.size) throw new CorruptDownload();
+      for (let i = 0; i < pieces(f); i++) await c.put(keyOf(f, i), new Response(all.subarray(i * PIECE, Math.min(f.size, (i + 1) * PIECE))));
+      add(f.size);
+    } else for (let i = 0; i < pieces(f); i++) {
       const size = Math.min(PIECE, f.size - i * PIECE);
       const have = await c.match(keyOf(f, i));
       if (have && (await have.blob()).size === size) { add(size); continue; }
