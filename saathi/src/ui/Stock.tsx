@@ -21,8 +21,8 @@ export function StockSection() {
   return (
     <section data-testid="stock" className="space-y-3">
       <Title><T k="restock" /></Title>
-      {insights.length === 0 ? <p className="card px-4 py-3 text-sm text-muted">{t('restockNone')}</p> : (
-        <ul className="card divide-y divide-line">
+      {insights.length === 0 ? <p className="rounded-3xl bg-fill px-5 py-4 text-[15px] text-muted">{t('restockNone')}</p> : (
+        <ul className="border-t border-line [&>li]:border-b [&>li]:border-line [&>li]:!px-0">
           {insights.slice(0, 12).map((r) => (
             <li key={r.key} data-restock={r.key} className="px-4 py-3">
               <div className="flex items-baseline justify-between gap-2">
@@ -45,9 +45,9 @@ export function StockSection() {
         </ul>
       )}
       {live.length > 0 && (
-        <details className="card" data-testid="purchases">
-          <summary className="cursor-pointer px-4 py-3 font-medium"><T k="purchases" /> <span className="font-normal text-muted">{live.length}</span></summary>
-          <ul className="divide-y divide-line border-t border-line">
+        <details data-testid="purchases">
+          <summary className="cursor-pointer py-3 text-[17px] font-medium"><T k="purchases" /> <span className="font-normal text-muted">{live.length}</span></summary>
+          <ul className="border-t border-line [&>li]:border-b [&>li]:border-line">
             {live.map((p) => (
               <li key={p.id} className="flex items-center gap-2 px-4 py-2">
                 <span className="min-w-0 flex-1"><span className="block">{[p.qty !== undefined ? `${p.qty}${p.unit ? ` ${p.unit}` : ' ×'}` : '', p.item].filter(Boolean).join(' ')}{p.cost !== undefined && ` · ${formatINR(p.cost)}`}</span>
@@ -72,9 +72,9 @@ function Suppliers() {
   const key = normalizeName(name);
   const taken = !!key && shop.suppliers.some((s) => [s.name, ...s.aliases].some((n) => normalizeName(n) === key));
   return (
-    <details className="card" data-testid="suppliers">
-      <summary className="cursor-pointer px-4 py-3 font-medium"><T k="suppliers" /> <span className="font-normal text-muted">{shop.suppliers.length}</span></summary>
-      <ul className="divide-y divide-line border-t border-line">
+    <details data-testid="suppliers">
+      <summary className="cursor-pointer py-3 text-[17px] font-medium"><T k="suppliers" /> <span className="font-normal text-muted">{shop.suppliers.length}</span></summary>
+      <ul className="border-t border-line [&>li]:border-b [&>li]:border-line">
         {shop.suppliers.map((s) => <li key={s.id} className="px-4 py-2"><span className="font-medium">{s.name}</span>{s.aliases.length > 0 && <span className="text-sm text-muted"> · {s.aliases.join(', ')}</span>}</li>)}
       </ul>
       <form className="space-y-2 border-t border-line p-4" onSubmit={(e) => {
@@ -115,9 +115,9 @@ export function FestivalSection() {
           {REGIONS.map((r) => <option key={r} value={r}>{{ all: 'All India', north: 'North', south: 'South', east: 'East', west: 'West' }[r]}</option>)}
         </select>
       </div>
-      {list.length === 0 && <p className="card px-4 py-3 text-sm text-muted">{t('none')}</p>}
+      {list.length === 0 && <p className="rounded-3xl bg-fill px-5 py-4 text-[15px] text-muted">{t('none')}</p>}
       {list.map((f) => (
-        <div key={f.id} data-festival={f.key} className="card p-4">
+        <div key={f.id} data-festival={f.key} className="rounded-3xl bg-fill p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-lg font-semibold">{f.name}</h3>
             <span className="text-sm text-muted"><bdi dir="ltr">{new Date(`${f.date}T12:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</bdi> · {f.daysLeft === 0 ? t('festToday') : t('festIn', { n: f.daysLeft })}</span>
@@ -141,7 +141,7 @@ export function FestivalSection() {
                   </span>
                   {f.onList.includes(s.item)
                     ? <span className="shrink-0 text-sm text-muted">✓ {t('festOnList')}</span>
-                    : <button data-testid="fest-add" className="btn-line min-h-[40px] max-w-full px-3 text-sm" onClick={() => addOrder(s.item)}>+ <span><T k="addToOrder" /></span></button>}
+                    : <button data-testid="fest-add" className="btn-line min-h-[44px] max-w-full px-3 text-sm" onClick={() => addOrder(s.item)}>+ <span><T k="addToOrder" /></span></button>}
                 </li>
               ))}
             </ul>
@@ -149,9 +149,9 @@ export function FestivalSection() {
           <div className="mt-2 text-xs text-muted">{t('festSource', { src: f.source })}</div>
           {editing !== f.key && (
             <div className="mt-2 flex flex-wrap gap-2">
-              <button className="btn-line min-h-[40px] px-3 text-sm" onClick={() => { setDraft(itemsFor(f.key, fs).join(', ')); setEditing(f.key); }}><T k="festEdit" /></button>
-              <button data-testid="fest-later" className="btn-line min-h-[40px] px-3 text-sm" onClick={() => setFs({ snoozed: { ...(fs.snoozed ?? {}), [f.id]: Date.now() + 3 * 86400e3 } })}><T k="festLater" /></button>
-              <button data-testid="fest-hide" className="btn-line min-h-[40px] px-3 text-sm" onClick={() => setFs({ dismissed: [...(fs.dismissed ?? []), f.id] })}><T k="festHide" /></button>
+              <button className="btn-line min-h-[44px] px-3 text-sm" onClick={() => { setDraft(itemsFor(f.key, fs).join(', ')); setEditing(f.key); }}><T k="festEdit" /></button>
+              <button data-testid="fest-later" className="btn-line min-h-[44px] px-3 text-sm" onClick={() => setFs({ snoozed: { ...(fs.snoozed ?? {}), [f.id]: Date.now() + 3 * 86400e3 } })}><T k="festLater" /></button>
+              <button data-testid="fest-hide" className="btn-line min-h-[44px] px-3 text-sm" onClick={() => setFs({ dismissed: [...(fs.dismissed ?? []), f.id] })}><T k="festHide" /></button>
             </div>
           )}
         </div>

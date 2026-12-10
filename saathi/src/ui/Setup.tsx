@@ -7,7 +7,7 @@ import { Feature, FEATURES, suggest, Suggestion, TRADES, TradeId, tradeOf } from
 import { LANGS, Lang } from '../core/lang/langs';
 import { validUpiId } from '../core/khata';
 import { waNumber } from '../statement';
-import { Icon, IconName } from './kit';
+import { Icon, IconName, Switch } from './kit';
 
 const EXAMPLES = [
   'Ladies beauty parlour. Regular clients come by appointment, a few pay at month end.',
@@ -25,6 +25,7 @@ export function Setup() {
   const [v, setV] = useState({ owner: '', name: '', description: '', upi: shop.settings.upiId ?? '', phone: '' });
   const [picked, setPicked] = useState<Feature[] | null>(null);
   const lang = shop.settings.lang;
+  const setLang = (l: Lang) => store.update((s) => ({ ...s, settings: { ...s.settings, lang: l } }));
   const analysis = useMemo(() => suggest(v.description), [v.description]);
   const chosen = picked ?? analysis.suggestions.filter((s) => s.on).map((s) => s.feature);
   const upiOk = !v.upi.trim() || validUpiId(v.upi.trim());
@@ -39,64 +40,84 @@ export function Setup() {
 
   if (step === 'welcome') return (
     <Page>
-      <div className="flex flex-1 flex-col justify-center px-6">
-        <Brand />
-        <h1 className="mt-6 text-[30px] font-bold leading-tight">Run your business by talking.</h1>
-        <p className="mt-3 text-[17px] text-muted">For any small business: a shop, a parlour, a tiffin service, a tailor, a tuition class.</p>
-        <ul className="mt-6 space-y-3 text-[15px]">
-          {([['chat', 'Say it in your language', '“Priya kal 4 baje facial” · “Sharma ji 500 udhaar”'], ['check', 'It reads back before saving', 'Nothing is saved without your yes'], ['sun', 'Your day in one screen', 'What’s next, money in, who to remind'], ['lock', 'Private and offline', 'No sign-up. Data stays on this phone']] as [IconName, string, string][]).map(([icon, head, sub]) => (
-            <li key={head} className="flex gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-canvas"><Icon name={icon} size={18} /></span><span><span className="block font-semibold">{head}</span><span className="block text-sm text-muted">{sub}</span></span></li>
+      <div className="px-6 pt-5"><div className="h-1 w-full rounded-full bg-line"><div className="h-full w-[20%] rounded-full bg-ink" /></div></div>
+      <div className="flex flex-1 flex-col px-6 pt-12">
+        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-ink text-white"><Icon name="mic" size={24} /></span>
+        <h1 className="mt-8 text-[34px] font-bold leading-[1.15] tracking-[-0.02em]">Say it in your language. Saathi keeps the book.</h1>
+        <p className="mt-3 text-[15px] text-muted">Boliye. Hisaab Saathi rakhega.</p>
+        <ul className="mt-8 space-y-3.5 text-[17px]">
+          {([['person', 'People and khata'], ['calendar', 'Orders and appointments'], ['cash', 'Money in'], ['bell', 'Reminders']] as [IconName, string][]).map(([icon, text]) => (
+            <li key={text} className="flex items-center gap-4"><Icon name={icon} size={20} stroke={1.7} />{text}</li>
           ))}
         </ul>
       </div>
-      <div className="grid gap-2 px-6 pb-8">
-        <button data-testid="begin" onClick={() => setStep('you')} className="btn-main py-3.5 text-base">Set up my business</button>
-        <button data-testid="see-example" onClick={() => setStep('examples')} className="btn-line py-3.5 text-base">See an example business first</button>
+      <div className="grid gap-2.5 px-6 pb-8 pt-6">
+        <button data-testid="begin" onClick={() => setStep('you')} className="btn-main btn-big">Set up my business</button>
+        <button data-testid="see-example" onClick={() => setStep('examples')} className="btn-soft btn-big">See an example first</button>
       </div>
     </Page>
   );
 
   if (step === 'examples') return (
     <Page>
-      <Top back={() => setStep('welcome')} title="Try an example" />
-      <p className="px-6 text-muted">A sample business with customers, money and work already in it. You can start your own any time from Settings.</p>
-      <div className="mt-4 grid grid-cols-2 gap-2 px-6 pb-8">
-        {TRADES.filter((t) => t.id !== 'other').map((t) => (
-          <button key={t.id} data-trade={t.id} onClick={() => store.loadDemo(t.id)} className="flex items-center gap-2.5 rounded-2xl border border-line px-3 py-3.5 text-start text-[15px] font-medium active:bg-canvas">
-            <Icon name={t.icon as IconName} size={22} />{t.short}
+      <div className="px-3 pt-4"><button aria-label="Back" onClick={() => setStep('welcome')} className="grid h-11 w-11 place-items-center rounded-full"><Icon name="back" className="rtl:-scale-x-100" /></button></div>
+      <div className="px-6 pt-3">
+        <h1 className="title">Look around first</h1>
+        <p className="mt-1 text-[15px] text-muted">Pick one. It opens with sample data.</p>
+      </div>
+      <div className="mt-6 grid grid-cols-3 gap-2.5 px-6 pb-8">
+        {TRADES.map((t) => (
+          <button key={t.id} data-trade={t.id} onClick={() => store.loadDemo(t.id)} className="flex aspect-[1/0.95] flex-col items-center justify-center gap-2 rounded-3xl bg-fill px-2 text-center text-[15px] leading-tight active:bg-fill2">
+            <Icon name={t.icon as IconName} size={24} stroke={1.7} />{t.short}
           </button>
         ))}
       </div>
     </Page>
   );
 
+  const titles = ['About you', 'What do you do?', 'Payments and WhatsApp', 'Here is your app'];
+  const subs = ['Aapke baare mein', 'Apne kaam ke baare mein ek-do line likhiye ya boliye.', 'Both are optional. You can skip.', analysisLine(v.description, analysis.trade, analysis.suggestions)];
+  const big = LANGS.filter((l) => l.code === 'en' || l.code === 'hi').sort((x) => (x.code === 'en' ? -1 : 1));
+  const rest = LANGS.filter((l) => l.code !== 'en' && l.code !== 'hi');
+  const digits = v.phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').length;
   return (
     <Page>
-      <Top back={() => setStep(at > 0 ? order[at - 1] : 'welcome')} title={['About you', 'Your business', 'Payments and WhatsApp', 'Your app'][at]} progress={(at + 1) / order.length} />
+      <div className="px-3 pt-4">
+        <div className="flex items-center justify-between">
+          <button aria-label="Back" onClick={() => setStep(at > 0 ? order[at - 1] : 'welcome')} className="grid h-11 w-11 place-items-center rounded-full"><Icon name="back" className="rtl:-scale-x-100" /></button>
+          <span className="pe-3 text-[14px] text-muted">Step {at + 2} of 5</span>
+        </div>
+        <div className="mx-3 mt-3 h-1 rounded-full bg-line"><div className="h-full rounded-full bg-ink transition-all" style={{ width: `${((at + 2) / 5) * 100}%` }} /></div>
+      </div>
+      <div className="px-6 pt-7">
+        <h1 className="title">{titles[at]}</h1>
+        <p data-testid={step === 'pick' ? 'analysis' : undefined} className="mt-1.5 text-[15px] text-muted">{subs[at]}</p>
+      </div>
 
       {step === 'you' && (
         <Body>
-          <Label text="Your name" note="(Aapka naam)"><input data-testid="owner" autoFocus value={v.owner} maxLength={40} onChange={(e) => setV({ ...v, owner: e.target.value })} placeholder="e.g. Riya" className="field" /></Label>
-          <Label text="Business name" note="(Dukaan / business ka naam)"><input data-testid="biz-name" value={v.name} maxLength={50} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Riya Beauty Parlour" className="field" /></Label>
-          <Label text="Language" note="(Bhasha)">
-            <select data-testid="lang" value={lang} onChange={(e) => store.update((s) => ({ ...s, settings: { ...s.settings, lang: e.target.value as Lang } }))} className="field">
-              {LANGS.map((l) => <option key={l.code} value={l.code}>{l.name === l.english ? l.english : `${l.english} · ${l.name}`}</option>)}
-            </select>
-          </Label>
+          <Label text="Your name"><input data-testid="owner" autoFocus value={v.owner} maxLength={40} onChange={(e) => setV({ ...v, owner: e.target.value })} placeholder="e.g. Riya" className="field" /></Label>
+          <Label text="Business name"><input data-testid="biz-name" value={v.name} maxLength={50} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Riya Beauty Parlour" className="field" /></Label>
+          <div data-testid="lang" role="radiogroup" aria-label="Language">
+            <div className="mb-2 text-[15px] font-medium">Language</div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {big.map((l) => <button key={l.code} role="radio" aria-checked={lang === l.code} data-lang={l.code} onClick={() => setLang(l.code)} className={`btn btn-big ${lang === l.code ? 'bg-ink text-white' : 'bg-fill2'}`}>{l.code === 'hi' ? 'हिन्दी Hindi' : 'English'}</button>)}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {rest.map((l) => <button key={l.code} role="radio" aria-checked={lang === l.code} aria-label={l.english} data-lang={l.code} onClick={() => setLang(l.code)} className={`chip ${lang === l.code ? '!bg-ink text-white' : ''}`}>{l.name}</button>)}
+            </div>
+          </div>
         </Body>
       )}
 
       {step === 'work' && (
         <Body>
-          <Label text="What does your business do?" note="In your own words. Kya kaam karte hain?">
-            <textarea data-testid="describe" autoFocus value={v.description} maxLength={400} rows={4} onChange={(e) => { setV({ ...v, description: e.target.value }); setPicked(null); }}
-              placeholder="e.g. Tiffin service, 30 daily customers, monthly billing" className="field resize-none leading-relaxed" />
-          </Label>
-          <p className="-mt-2 text-sm text-muted">Tip: use the mic on your keyboard to speak it.</p>
+          <textarea data-testid="describe" aria-label="What does your business do?" autoFocus value={v.description} maxLength={400} rows={4} onChange={(e) => { setV({ ...v, description: e.target.value }); setPicked(null); }}
+            placeholder="e.g. Tiffin service, 30 daily customers, monthly billing. Tip: use your keyboard’s mic to say it." className="field resize-none !rounded-3xl !p-5 text-[18px] leading-relaxed" />
           <div>
-            <div className="mb-2 text-sm font-semibold text-muted">Or start from one of these</div>
-            <div className="space-y-2">
-              {EXAMPLES.map((e) => <button key={e} onClick={() => { setV({ ...v, description: e }); setPicked(null); }} className="block w-full rounded-xl border border-line px-3 py-2 text-start text-sm active:bg-canvas">{e}</button>)}
+            <div className="sec">Or tap an example</div>
+            <div>
+              {EXAMPLES.map((e) => <button key={e} onClick={() => { setV({ ...v, description: e }); setPicked(null); }} className="block w-full border-b border-line py-3 text-start text-[15px] last:border-0">“{e}”</button>)}
             </div>
           </div>
         </Body>
@@ -104,34 +125,31 @@ export function Setup() {
 
       {step === 'pay' && (
         <Body>
-          <Label text="UPI ID" note="optional">
-            <input data-testid="upi" value={v.upi} maxLength={60} autoCapitalize="off" onChange={(e) => setV({ ...v, upi: e.target.value.trim() })} placeholder="e.g. riya@okaxis" className="field" />
-          </Label>
-          {!upiOk && <p role="alert" className="-mt-2 text-sm text-red-700">That does not look like a UPI ID (name@bank).</p>}
-          <p className="-mt-2 text-sm text-muted">Used for payment QR codes and links in reminders, so customers can pay you directly. Saathi never touches the money.</p>
-          <Label text="Your WhatsApp number" note="optional">
-            <input data-testid="wa" type="tel" inputMode="tel" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} placeholder="e.g. 98765 43210" className="field" />
-          </Label>
-          {!phoneOk && <p role="alert" className="-mt-2 text-sm text-red-700">Enter a 10-digit mobile number.</p>}
-          <p className="-mt-2 text-sm text-muted">Reminders and “your order is ready” messages open in your WhatsApp with the text written; you press send. You can also send yourself the day’s summary.</p>
+          <div>
+            <Label text="UPI ID"><input data-testid="upi" value={v.upi} maxLength={60} autoCapitalize="off" onChange={(e) => setV({ ...v, upi: e.target.value.trim() })} placeholder="e.g. riya@okaxis" className="field" /></Label>
+            {!upiOk ? <p role="alert" className="mt-2 text-[14px] text-red-700">That does not look like a UPI ID (name@bank).</p>
+              : v.upi.trim() ? <p className="mt-2 flex items-center gap-1.5 text-[14px] text-muted"><Icon name="tick" size={16} />Looks right. Used for QR codes in reminders.</p>
+              : <p className="mt-2 text-[14px] text-muted">For payment QR codes and links in reminders. Saathi never touches the money.</p>}
+          </div>
+          <div>
+            <Label text="Your WhatsApp number"><input data-testid="wa" type="tel" inputMode="tel" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} placeholder="e.g. 98765 43210" className="field" /></Label>
+            {!phoneOk && <p role="alert" className="mt-2 text-[14px] text-red-700">{digits > 0 && digits < 10 ? `${10 - digits} more digit${10 - digits === 1 ? '' : 's'} needed (10 digits)` : 'Enter a 10-digit mobile number.'}</p>}
+            <p className="mt-1 text-[14px] text-muted">We send your day’s summary here, to you only. Messages open in WhatsApp; you press send.</p>
+          </div>
         </Body>
       )}
 
       {step === 'pick' && (
-        <Body>
-          <div data-testid="analysis" className="flex gap-3 rounded-2xl bg-ink p-4 text-white">
-            <Icon name="spark" size={18} className="mt-0.5 opacity-80" />
-            <p className="text-[15px] leading-relaxed">{analysisLine(v.description, analysis.trade, analysis.suggestions)}</p>
-          </div>
-          <FeaturePicker suggestions={analysis.suggestions} value={chosen} onChange={setPicked} />
-        </Body>
+        <div className="px-6 pt-4"><FeaturePicker suggestions={analysis.suggestions} value={chosen} onChange={setPicked} /></div>
       )}
 
-      <div className="sticky bottom-0 mt-auto bg-white px-6 pb-6 pt-3">
+      <div className="sticky bottom-0 mt-auto bg-white px-6 pb-6 pt-4">
         {step === 'pick'
-          ? <button data-testid="finish" onClick={finish} className="btn-main w-full py-3.5 text-base">Start using {v.name.trim() || 'my app'}</button>
-          : <button data-testid="next" disabled={(step === 'pay' && (!upiOk || !phoneOk))} onClick={() => setStep(order[at + 1])} className="btn-main w-full py-3.5 text-base">{step === 'work' && !v.description.trim() ? 'Skip' : 'Next'}</button>}
-        {step === 'pick' && <p className="mt-2 text-center text-xs text-muted">You can change these any time in Settings.</p>}
+          ? <button data-testid="finish" onClick={finish} className="btn-main btn-big w-full">Start using {v.name.trim() || 'my app'}</button>
+          : step === 'pay'
+            ? <div className="flex items-center gap-3"><button onClick={() => { setV({ ...v, upi: '', phone: '' }); setStep('pick'); }} className="min-h-[60px] flex-1 text-[17px] text-muted">Skip</button><button data-testid="next" disabled={!upiOk || !phoneOk} onClick={() => setStep('pick')} className="btn-main btn-big flex-[1.4]">Continue</button></div>
+            : <button data-testid="next" onClick={() => setStep(order[at + 1])} className="btn-main btn-big w-full">{step === 'work' && !v.description.trim() ? 'Skip' : 'Continue'}</button>}
+        {step === 'pick' && <p className="mt-2 text-center text-[13px] text-muted">You can change these any time in Settings.</p>}
       </div>
     </Page>
   );
@@ -145,22 +163,37 @@ function analysisLine(description: string, trade: TradeId, s: Suggestion[]) {
 }
 
 /** Switch parts of the app on and off. Used on the setup screen and in Settings. */
-export function FeaturePicker({ suggestions, value, onChange }: { suggestions?: Suggestion[]; value: Feature[]; onChange: (f: Feature[]) => void }) {
+export function FeaturePicker({ suggestions, value, onChange, compact = false }: { suggestions?: Suggestion[]; value: Feature[]; onChange: (f: Feature[]) => void; compact?: boolean }) {
+  if (compact) {
+    return (
+      <div data-testid="features" className="contents">
+        {FEATURES.map((f) => {
+          const on = value.includes(f.id);
+          const why = suggestions?.find((x) => x.feature === f.id)?.reason;
+          return (
+            <button key={f.id} role="switch" aria-checked={on} data-feature={f.id} onClick={() => onChange(on ? value.filter((x) => x !== f.id) : [...value, f.id])} className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-start">
+              <span className="min-w-0 flex-1"><span className="block text-[17px]">{f.name}</span>{why && <span className="block text-[14px] text-muted">{why}</span>}</span>
+              <Switch on={on} />
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
   return (
-    <ul className="space-y-2" data-testid="features">
+    <ul data-testid="features">
       {FEATURES.map((f) => {
         const on = value.includes(f.id);
         const why = suggestions?.find((x) => x.feature === f.id)?.reason;
         return (
-          <li key={f.id}>
-            <button role="switch" aria-checked={on} data-feature={f.id} onClick={() => onChange(on ? value.filter((x) => x !== f.id) : [...value, f.id])}
-              className={`flex w-full items-start gap-3 rounded-2xl border p-3.5 text-start transition ${on ? 'border-ink' : 'border-line'}`}>
+          <li key={f.id} className="border-b border-line last:border-0">
+            <button role="switch" aria-checked={on} data-feature={f.id} onClick={() => onChange(on ? value.filter((x) => x !== f.id) : [...value, f.id])} className="flex min-h-[72px] w-full items-center gap-3 py-3 text-start">
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{f.name}</span>
-                <span className="block text-sm text-muted">{f.what}</span>
-                {why && <span className={`mt-1 block text-xs ${on ? 'text-ink' : 'text-muted'}`}>{why}</span>}
+                <span className="block text-[17px]">{f.name}</span>
+                <span className="block text-[14px] text-muted">{f.what}</span>
+                {why && <span className="block text-[13px] italic text-ink">{why}</span>}
               </span>
-              <span aria-hidden className={`mt-0.5 flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition ${on ? 'justify-end bg-ink' : 'justify-start bg-line'}`}><span className="h-5 w-5 rounded-full bg-white shadow" /></span>
+              <Switch on={on} />
             </button>
           </li>
         );
@@ -170,7 +203,7 @@ export function FeaturePicker({ suggestions, value, onChange }: { suggestions?: 
 }
 
 const Page = ({ children }: { children: React.ReactNode }) => <div className="flex h-full flex-col overflow-y-auto bg-white">{children}</div>;
-const Body = ({ children }: { children: React.ReactNode }) => <div className="space-y-5 px-6 pb-4 pt-2">{children}</div>;
+const Body = ({ children }: { children: React.ReactNode }) => <div className="space-y-6 px-6 pb-4 pt-6">{children}</div>;
 const Brand = () => <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-muted"><span className="grid h-7 w-7 place-items-center rounded-lg bg-ink text-white"><Icon name="spark" size={16} /></span>ZUBAANI SAATHI</div>;
 function Top({ back, title, progress }: { back: () => void; title: string; progress?: number }) {
   return (
@@ -184,5 +217,5 @@ function Top({ back, title, progress }: { back: () => void; title: string; progr
   );
 }
 function Label({ text, note, children }: { text: string; note?: string; children: React.ReactNode }) {
-  return <label className="block"><span className="mb-1.5 block text-[15px] font-semibold">{text} {note && <span className="font-normal text-muted">{note}</span>}</span>{children}</label>;
+  return <label className="block"><span className="mb-2 block text-[15px] font-medium">{text} {note && <span className="font-normal text-muted">{note}</span>}</span>{children}</label>;
 }

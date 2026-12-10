@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AssistantContext, useAssistant, useAssistantCtx } from './useAssistant';
-import { AssistantCard, LevelMeter, MicIcon } from './ui/Assistant';
+import { AssistantCard, isSlim, LevelMeter, ListeningScreen, MicIcon } from './ui/Assistant';
 import { DueAlert } from './ui/Todo';
 import { Customers, CustomerDetail, SettingsTab } from './ui/Tabs';
-import { Icon, IconName } from './ui/kit';
+import { Group, Icon, IconName } from './ui/kit';
 import { VoiceSetup } from './ui/Voice';
 import { LockGate, PinDialog } from './ui/Shop';
 import { Setup } from './ui/Setup';
@@ -57,10 +57,10 @@ export default function App() {
   return (
     <AssistantContext.Provider value={assistant}>
       <PinDialog />
-      {phone ? <div className="safe-area flex h-[100dvh] flex-col bg-white">{app}</div> : (
-        <div className="flex min-h-screen flex-wrap items-start justify-center gap-10 bg-[#f1f1ef] p-4 lg:p-8">
-          <div className="relative flex h-[844px] w-[390px] flex-col overflow-hidden rounded-[44px] border-[10px] border-ink bg-white shadow-2xl">{app}</div>
+      {phone ? <div className="safe-area relative flex h-[100dvh] flex-col bg-white">{app}</div> : (
+        <div className="flex min-h-screen flex-wrap items-start justify-center gap-x-24 gap-y-10 bg-[#EEEEEC] px-6 py-10 lg:px-20">
           <SidePanel onPick={() => { go('today'); }} />
+          <div className="relative flex h-[min(844px,calc(100vh-80px))] min-h-[640px] w-[390px] shrink-0 lg:sticky lg:top-10 flex-col overflow-hidden rounded-[40px] bg-white shadow-[0_1px_2px_rgba(0,0,0,.06),0_20px_50px_rgba(0,0,0,.06)]">{app}</div>
         </div>
       )}
     </AssistantContext.Provider>
@@ -76,20 +76,19 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
   const trade = tradeOf(shop.profile?.trade);
   const parts = partsOf(shop.profile);
   const work = part && parts.includes(part) ? part : parts[0];
-  const [today] = useState(() => new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }));
-  const busy = !!a.reply || a.mic.listening || a.mic.thinking || a.voiceSetup || !!a.undo;
+  const sheet = !a.mic.listening && !a.mic.opening && ((!!a.reply && !isSlim(a.reply)) || a.mic.thinking || a.voiceSetup);
   const toWork = (p: WorkPart) => { go('work'); setPart(p); };
+  const tabs = ([['today', 'home', 'Today'], ['work', 'clip', 'Work'], ['people', 'person', trade.person[1]], ['money', 'cash', 'Money']] as [Tab, IconName, string][])
+    .filter(([k]) => k !== 'money' || featuresOf(shop.profile).some((f) => f === 'money' || f === 'khata')).filter(([k]) => k !== 'work' || parts.length > 0);
   return (
     <>
       <SaveWarning />
       {!native && <DueAlert />}
-      <header className="flex items-center gap-3 px-4 pb-2 pt-4">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-white"><Icon name={trade.icon as IconName} size={20} /></span>
-        <div className="min-w-0 flex-1">
-          <div data-testid="biz" className="truncate text-[17px] font-bold leading-tight">{shop.profile?.name || trade.short}</div>
-          <div className="truncate text-[13px] text-muted">{trade.short} · {today}</div>
-        </div>
-        <button aria-label="Settings" data-testid="open-settings" onClick={() => setSettings(!settings)} className={`grid h-10 w-10 place-items-center rounded-full ${settings ? 'bg-ink text-white' : 'text-ink'}`}><Icon name={settings ? 'close' : 'gear'} size={20} /></button>
+      <header className="flex min-h-[66px] shrink-0 items-center justify-between gap-3 pe-4 ps-6 pt-[18px]">
+        {settings || customer
+          ? <button onClick={() => (settings ? setSettings(false) : setCustomer(null))} className="-ms-3 flex h-12 items-center gap-1 px-3 text-[15px] font-medium"><Icon name="back" size={20} className="rtl:-scale-x-100" />Back</button>
+          : <div data-testid="biz" className="min-w-0 truncate text-[15px] font-bold">{shop.profile?.name || trade.short}</div>}
+        {!settings && <button aria-label="Settings" data-testid="open-settings" onClick={() => setSettings(true)} className="grid h-12 w-12 shrink-0 place-items-center rounded-full"><Icon name="gear" size={24} stroke={1.7} /></button>}
       </header>
       <main className="relative flex-1 overflow-y-auto">
         <LockGate>
@@ -99,24 +98,35 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
             <>
               {tab === 'today' && <TodayTab open={(id) => { go('people'); setCustomer(id); }} go={(w) => (w === 'money' ? (setMoney('in'), go('money')) : w === 'collect' ? (setMoney('collect'), go('money')) : toWork(w))} />}
               {tab === 'work' && <WorkTab part={work} setPart={setPart} open={(id) => { go('people'); setCustomer(id); }} />}
-              {tab === 'people' && <div className="px-4 pb-6"><Customers open={setCustomer} onCollect={() => { setMoney('collect'); go('money'); }} /></div>}
+              {tab === 'people' && <Customers open={setCustomer} onCollect={() => { setMoney('collect'); go('money'); }} />}
               {tab === 'money' && <MoneyTab key={money} show={money} open={(id) => { go('people'); setCustomer(id); }} />}
             </>
           )}
         </LockGate>
       </main>
-      <div className={`shrink-0 border-t border-line bg-white ${busy ? 'shadow-sheet' : ''}`}>
-        {busy && <div className="max-h-[52vh] overflow-y-auto pb-1"><AssistantCard source="app" /><LevelMeter /><VoiceSetup /></div>}
+      {sheet && <div aria-hidden className="absolute inset-0 z-10 bg-black/[.28]" />}
+      <div className="relative z-20 shrink-0 bg-white">
+        {sheet && (
+          <div role="dialog" aria-label="Saathi" className="sheet-in absolute inset-x-0 bottom-full max-h-[min(70vh,600px)] overflow-y-auto rounded-t-[32px] bg-white px-6 pb-4 pt-3 shadow-sheet">
+            <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-[#DDD]" />
+            <AssistantCard source="app" /><LevelMeter /><VoiceSetup />
+          </div>
+        )}
+        {!sheet && <div className="px-5 pb-3 empty:hidden"><AssistantCard source="app" /></div>}
+        <div className="px-6 pb-2.5 pt-2 text-center text-[13px] text-muted">Saved on this phone · works offline</div>
         <Composer />
       </div>
-      <nav className="flex border-t border-line bg-white pb-1 text-[12px]">
-        {([['today', 'sun', 'Today', 'Aaj'], ['work', 'briefcase', 'Work', 'Kaam'], ['people', 'users', trade.person[1], 'Log'], ['money', 'wallet', 'Money', 'Paisa']] as [Tab, IconName, string, string][]).filter(([k]) => k !== 'money' || featuresOf(shop.profile).some((f) => f === 'money' || f === 'khata')).filter(([k]) => k !== 'work' || parts.length > 0).map(([k, icon, l, hi]) => (
-          <button key={k} data-tab={k} onClick={() => go(k)} aria-current={tab === k && !settings && !customer ? 'page' : undefined} className={`flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 ${tab === k ? 'font-semibold text-ink' : 'text-muted'}`}>
-            <span className={`grid h-7 w-12 place-items-center rounded-full ${tab === k ? 'bg-ink text-white' : ''}`}><Icon name={icon} size={19} /></span>
-            <span className="leading-tight">{l}{shop.settings.lang === 'hi' && <span className="font-normal opacity-70"> · {hi}</span>}</span>
-          </button>
-        ))}
+      <nav aria-label="Main" className="grid shrink-0 border-t border-line bg-white px-3 pb-2 pt-2" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+        {tabs.map(([k, icon, l]) => {
+          const on = tab === k && !settings && !customer;
+          return (
+            <button key={k} data-tab={k} onClick={() => go(k)} aria-current={on ? 'page' : undefined} className={`flex min-h-[56px] flex-col items-center justify-center gap-1 text-[12px] ${tab === k ? 'font-bold text-ink' : 'text-muted'}`}>
+              <Icon name={icon} size={24} stroke={tab === k ? 2 : 1.7} />{l}
+            </button>
+          );
+        })}
       </nav>
+      <ListeningScreen />
     </>
   );
 }
@@ -129,10 +139,10 @@ function CustomerWork({ id }: { id: string }) {
   const paid = (shop.income ?? []).filter((x) => x.customerId === id && !x.cancelled).reduce((s, x) => s + x.amount, 0);
   if (!jobs.length && !bookings.length && !paid) return null;
   return (
-    <div data-testid="customer-work" className="space-y-3 px-4 pb-8">
-      {paid > 0 && <div className="text-sm text-muted">Paid for work in all: <span className="font-semibold text-ink">{formatINR(paid)}</span></div>}
-      {jobs.length > 0 && <><h3 className="text-[13px] font-semibold uppercase tracking-wide text-muted">Orders</h3><ul className="space-y-2">{jobs.map((j) => <JobCard key={j.id} j={j} />)}</ul></>}
-      {bookings.length > 0 && <><h3 className="text-[13px] font-semibold uppercase tracking-wide text-muted">Visits</h3><ul className="space-y-2">{bookings.map((b) => <BookingCard key={b.id} b={b} compact={b.status !== 'booked'} />)}</ul></>}
+    <div data-testid="customer-work" className="space-y-4 px-6 pb-10">
+      {paid > 0 && <div className="text-[15px] text-muted">Paid for work in all: <span className="font-bold text-ink">{formatINR(paid)}</span></div>}
+      {jobs.length > 0 && <div><h3 className="sec">Orders</h3><ul>{jobs.map((j) => <JobCard key={j.id} j={j} />)}</ul></div>}
+      {bookings.length > 0 && <div><h3 className="sec">Visits</h3><ul className="space-y-5">{bookings.map((b) => <BookingCard key={b.id} b={b} compact={b.status !== 'booked'} />)}</ul></div>}
     </div>
   );
 }
@@ -142,37 +152,52 @@ function SettingsScreen() {
   const p = shop.profile;
   const [v, setV] = useState({ owner: p?.owner ?? '', name: p?.name ?? '', description: p?.description ?? '', phone: p?.phone ?? '', stages: (p?.stages ?? []).join(', ') });
   const [fresh, setFresh] = useState<ReturnType<typeof suggest> | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const save = (change: Parameters<typeof store.setProfile>[0]) => store.setProfile(change);
+  const row = (k: string, label: string, value: string, children: React.ReactNode) => (
+    <div key={k}>
+      <button onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k} className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-start">
+        <span className="shrink-0 text-[17px]">{label}</span>
+        <span className="min-w-0 flex-1 truncate text-end text-[15px] text-muted">{value}</span>
+        <Icon name="chevron" size={18} className={`text-muted transition ${open === k ? 'rotate-90' : 'rtl:-scale-x-100'}`} />
+      </button>
+      {open === k && <div className="pb-4 [&_.field]:bg-white">{children}</div>}
+    </div>
+  );
+  const stages = p?.stages?.length ? p.stages : layoutOf(p).job?.stages ?? [];
   return (
-    <div>
-      <div className="space-y-3 p-4">
-        <section className="space-y-3 rounded-2xl border border-line p-4">
-          <h2 className="font-semibold">Business</h2>
-          <label className="block text-sm text-muted">Your name<input data-testid="set-owner" value={v.owner} maxLength={40} onChange={(e) => setV({ ...v, owner: e.target.value })} onBlur={() => save({ owner: v.owner.trim() || undefined })} className="field mt-1" /></label>
-          <label className="block text-sm text-muted">Business name<input data-testid="set-name" value={v.name} maxLength={50} onChange={(e) => setV({ ...v, name: e.target.value })} onBlur={() => { save({ name: v.name.trim() || undefined }); store.update((s) => ({ ...s, settings: { ...s.settings, shopName: v.name.trim() || s.settings.shopName } })); }} className="field mt-1" /></label>
-          <label className="block text-sm text-muted">Your WhatsApp number<input type="tel" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} onBlur={() => save({ phone: v.phone.trim() || undefined })} className="field mt-1" /></label>
-          <label className="block text-sm text-muted">What the business does
-            <textarea data-testid="set-describe" rows={3} value={v.description} maxLength={400} onChange={(e) => setV({ ...v, description: e.target.value })} onBlur={() => save({ description: v.description.trim() || undefined })} className="field mt-1 resize-none" />
-          </label>
-          <button data-testid="suggest-again" onClick={() => { const r = suggest(v.description); setFresh(r); save({ description: v.description.trim() || undefined, trade: r.trade }); }} className="btn-line w-full text-sm"><Icon name="spark" size={16} />Suggest features again</button>
-        </section>
-        <section className="space-y-3 rounded-2xl border border-line p-4">
-          <h2 className="font-semibold">Layout: what the app shows</h2>
-          {fresh && <p className="text-sm">Suggestions updated from your description. Nothing changes until you switch it.</p>}
-          <FeaturePicker suggestions={fresh?.suggestions} value={featuresOf(p)} onChange={(f) => save({ features: f })} />
-          {featuresOf(p).includes('jobs') && (
-            <label className="block text-sm text-muted">Order stages, in order (the last one closes it)
-              <input data-testid="set-stages" value={v.stages} placeholder={layoutOf(p).job?.stages.join(', ')} onChange={(e) => setV({ ...v, stages: e.target.value })}
-                onBlur={() => { const st = v.stages.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6); save({ stages: st.length >= 2 ? st : undefined }); }} className="field mt-1" />
-            </label>
-          )}
-        </section>
-        <section className="rounded-2xl border border-line p-4">
-          <h2 className="mb-1 font-semibold">Start again</h2>
-          <p className="mb-3 text-sm text-muted">Go back to the welcome screen. Your data stays unless you also clear it below.</p>
-          <button onClick={() => save({ setUp: false })} className="btn-line w-full text-sm">Open the setup again</button>
-        </section>
-      </div>
+    <div className="space-y-8 px-6 pb-10 pt-3">
+      <h1 className="title">Settings</h1>
+      <Group title="Business">
+        {row('owner', 'Your name', p?.owner ?? '', <><input data-testid="set-owner" aria-label="Your name" value={v.owner} maxLength={40} onChange={(e) => setV({ ...v, owner: e.target.value })} onBlur={() => save({ owner: v.owner.trim() || undefined })} className="field" /></>)}
+        {row('name', 'Business name', p?.name ?? '', <><input data-testid="set-name" aria-label="Business name" value={v.name} maxLength={50} onChange={(e) => setV({ ...v, name: e.target.value })} onBlur={() => { save({ name: v.name.trim() || undefined }); store.update((s) => ({ ...s, settings: { ...s.settings, shopName: v.name.trim() || s.settings.shopName } })); }} className="field" /></>)}
+        {row('phone', 'WhatsApp number', p?.phone ?? '', <><input type="tel" aria-label="Your WhatsApp number" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} onBlur={() => save({ phone: v.phone.trim() || undefined })} className="field" /></>)}
+        {row('describe', 'What you do', tradeOf(p?.trade).short, <><textarea data-testid="set-describe" aria-label="What the business does" rows={3} value={v.description} maxLength={400} onChange={(e) => setV({ ...v, description: e.target.value })} onBlur={() => save({ description: v.description.trim() || undefined })} className="field resize-none" /></>)}
+        <button data-testid="suggest-again" onClick={() => { const r = suggest(v.description); setFresh(r); save({ description: v.description.trim() || undefined, trade: r.trade }); }} className="block min-h-[60px] w-full py-3 text-start">
+          <span className="block text-[17px] font-bold">Suggest features again</span>
+          <span className="block text-[14px] text-muted">{fresh ? 'Updated from your description. Nothing changes until you switch it.' : 'Reads your description again'}</span>
+        </button>
+      </Group>
+      <Group title="What the app shows">
+        <FeaturePicker compact suggestions={fresh?.suggestions} value={featuresOf(p)} onChange={(f) => save({ features: f })} />
+        {featuresOf(p).includes('jobs') && (
+          <div>
+            <button onClick={() => setOpen(open === 'stages' ? null : 'stages')} className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-start">
+              <span className="min-w-0 flex-1"><span className="block text-[17px]">Order stages</span><span className="block text-[14px] text-muted">{stages.join(' → ')}</span></span>
+              <span className="text-[15px] text-muted">Edit</span><Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" />
+            </button>
+            {open === 'stages' && (
+              <label className="block pb-4 text-[14px] text-muted [&_.field]:bg-white">In order, with commas. The last one closes it.
+                <input data-testid="set-stages" value={v.stages} placeholder={layoutOf(p).job?.stages.join(', ')} onChange={(e) => setV({ ...v, stages: e.target.value })}
+                  onBlur={() => { const st = v.stages.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6); save({ stages: st.length >= 2 ? st : undefined }); }} className="field mt-1" />
+              </label>
+            )}
+          </div>
+        )}
+      </Group>
+      <Group title="Start again">
+        <button onClick={() => save({ setUp: false })} className="flex min-h-[60px] w-full items-center justify-between py-2.5 text-start text-[17px]">Open setup again<Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" /></button>
+      </Group>
       <SettingsTab />
     </div>
   );
@@ -193,37 +218,30 @@ function SidePanel({ onPick }: { onPick: () => void }) {
     a.dismiss(); store.loadDemo(t); onPick();
   };
   return (
-    <aside className="w-full max-w-md space-y-6 lg:sticky lg:top-8">
-      <div>
-        <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-muted"><span className="grid h-7 w-7 place-items-center rounded-lg bg-ink text-white"><Icon name="spark" size={16} /></span>ZUBAANI SAATHI</div>
-        <h1 className="mt-3 text-3xl font-bold leading-tight">One voice assistant for any small business.</h1>
-        <p className="mt-2 text-muted">A salon, a tiffin service, a laundry, a tailor, a tuition teacher and a kirana store all run on the same things: people, money, work and time. Describe your business in a sentence and Saathi suggests the parts you need. Then say things in your language: it files them in the right place, and always reads them back before saving.</p>
-        <button data-testid="own-setup" onClick={() => { if (!shop.profile?.setUp || confirm('Set up your own business? The sample data stays until you clear it in Settings.')) { a.dismiss(); store.setProfile({ setUp: false }); } }} className="btn-main mt-4">Set up my own business</button>
-      </div>
-      <div>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Or try an example business</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {TRADES.filter((t) => t.id !== 'other').map((t) => (
-            <button key={t.id} data-demo={t.id} onClick={() => pick(t.id)} className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-start text-sm ${shop.profile?.trade === t.id && shop.profile.setUp ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>
-              <Icon name={t.icon as IconName} size={18} />{t.short}
-            </button>
-          ))}
-        </div>
-      </div>
+    <aside className="flex w-full max-w-[420px] flex-col">
+      <div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ink text-white"><Icon name="mic" size={20} /></span><span className="text-[18px] font-bold">Saathi <span className="font-normal text-muted">by Zubaani</span></span></div>
+      <h1 className="mt-7 text-[40px] font-bold leading-[1.15] tracking-[-0.03em]">Say it in your language. Saathi keeps the book.</h1>
+      <p className="mt-3.5 text-[17px] leading-normal text-[#555]">A voice assistant for small Indian businesses. Describe your business and Saathi suggests the parts you need. Nothing is saved until you say yes.</p>
       {shop.profile?.setUp && (
-        <div>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Say these ({trade.short})</h2>
-          <ul className="space-y-1.5">
-            {[...new Set([...examplesFor(shop.profile), 'aaj kya hai'])].map((e) => (
-              <li key={e} className="flex items-center gap-2 rounded-xl border border-line bg-white py-1.5 pe-1.5 ps-3">
-                <span className="flex-1 text-[15px]">eg. {e}</span>
-                <button onClick={() => a.send(e, 'app', undefined, 'tap')} className="btn-line min-h-[34px] px-3 py-1 text-sm">Try</button>
-              </li>
+        <>
+          <div className="sec mt-9">Try a sentence ({trade.short})</div>
+          <div className="border-t border-line">
+            {[...new Set([...examplesFor(shop.profile), 'aaj kya hai'])].slice(0, 6).map((e) => (
+              <button key={e} onClick={() => a.send(e, 'app', undefined, 'tap')} className="flex min-h-[52px] w-full items-center gap-3 border-b border-line py-2 text-start text-[16px]">
+                <span className="flex-1">“{e}”</span><Icon name="arrow" size={18} className="text-muted rtl:-scale-x-100" />
+              </button>
             ))}
-          </ul>
-        </div>
+          </div>
+        </>
       )}
-      <p className="text-xs text-muted">Speech is turned into text on this computer. Nothing is uploaded. Works offline after the first visit. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
+      <div className="sec mt-7">Open a sample business</div>
+      <div className="flex flex-wrap gap-2">
+        {TRADES.filter((t) => t.id !== 'other').map((t) => (
+          <button key={t.id} data-demo={t.id} onClick={() => pick(t.id)} className={`chip ${shop.profile?.trade === t.id && shop.profile.setUp ? '!bg-ink text-white' : '!bg-white'}`}>{t.short}</button>
+        ))}
+      </div>
+      <button data-testid="own-setup" onClick={() => { if (!shop.profile?.setUp || confirm('Set up your own business? The sample data stays until you clear it in Settings.')) { a.dismiss(); store.setProfile({ setUp: false }); } }} className="btn-main btn-big mt-7 self-start px-7">Set up my own business</button>
+      <p className="mt-6 text-[13px] text-muted">Speech is turned into text on this computer. Nothing is uploaded. Works offline after the first visit. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
     </aside>
   );
 }

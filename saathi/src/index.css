@@ -1,4 +1,5 @@
 /* fonts are part of the site (no outside requests); a script's file loads only when it is on screen */
+@import '@fontsource-variable/dm-sans/wght.css';
 @import '@fontsource-variable/anek-latin/wght.css';
 @import '@fontsource-variable/anek-devanagari/wght.css';
 @import '@fontsource-variable/anek-bangla/wght.css';
@@ -11,29 +12,53 @@
 @import '@fontsource-variable/anek-gurmukhi/wght.css';
 @import '@fontsource-variable/noto-sans-arabic/wght.css';
 @tailwind base;
+
+/* Design tokens (Saathi revamp). Black and white; red only for errors and overdue money. */
+:root {
+  --ink: #111111; --paper: #FFFFFF; --quiet: #707070; --fill: #F5F5F3; --fill-2: #F3F3F1;
+  --line: #F0F0F0; --off: #E2E2DF; --red: #C4281C;
+  --font: 'DM Sans Variable', system-ui, sans-serif;
+}
 @tailwind components;
 @tailwind utilities;
 
 html, body { -webkit-tap-highlight-color: transparent; }
-body { @apply bg-canvas text-ink antialiased; line-height: 1.5; text-wrap: pretty; }
+body { @apply bg-white text-ink antialiased; line-height: 1.5; text-wrap: pretty; }
 h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+.num, .tabular-nums { font-variant-numeric: tabular-nums; }
 /* Indian scripts have marks above and below the line: give them room */
 :lang(hi), :lang(bn), :lang(mr), :lang(te), :lang(ta), :lang(gu), :lang(kn), :lang(or), :lang(ml), :lang(pa), :lang(ur) { line-height: 1.65; }
 /* money lines up in columns */
 [data-testid=delta], [data-testid=after], .tabular-nums { font-variant-numeric: tabular-nums; }
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #161616; outline-offset: 2px; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+input:focus-visible, textarea:focus-visible { outline: none; }
 
 @layer components {
-  .card { @apply rounded-2xl border border-line bg-white shadow-card; }
-  .field { @apply block w-full rounded-xl border border-line bg-white px-3 py-2.5 text-base text-ink outline-none placeholder:text-muted/70 focus:border-brand-600; }
-  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-center font-semibold transition disabled:opacity-40; }
-  .btn-main { @apply btn bg-brand-600 text-white active:bg-brand-800; }
-  .btn-soft { @apply btn bg-brand-50 text-brand-700 active:bg-brand-100; }
-  .btn-line { @apply btn border border-line bg-white text-ink active:bg-canvas; }
+  .card { @apply rounded-3xl bg-fill; }
+  .field { @apply block min-h-[52px] w-full rounded-2xl border border-transparent bg-fill px-4 py-3 text-[17px] text-ink outline-none placeholder:text-muted focus:border-ink; }
+  .btn { @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full px-5 py-2 text-center font-medium transition disabled:opacity-40; }
+  .btn-main { @apply btn bg-ink text-white active:bg-black; }
+  .btn-soft { @apply btn bg-fill2 text-ink active:bg-brand-100; }
+  .btn-line { @apply btn bg-fill2 text-ink active:bg-brand-100; }
+  .btn-big { @apply min-h-[60px] text-[17px]; }
+  .sec { @apply mb-3 text-sm font-medium text-muted; }
+  .row { @apply flex min-h-[60px] w-full items-center gap-4 border-b border-line py-2.5 text-start; }
+  .seg { @apply flex gap-1 rounded-3xl bg-fill2 p-1; }
+  .seg > button { @apply min-h-[44px] flex-1 rounded-[20px] px-2 text-[15px] text-[#555]; }
+  .seg > button[aria-pressed=true], .seg > button[aria-current=page], .seg > button[aria-selected=true] { @apply bg-white font-bold text-ink shadow-card; }
+  .chip { @apply inline-flex min-h-[44px] items-center rounded-full bg-fill px-4 text-[15px]; }
+  .title { @apply text-[30px] font-bold leading-tight tracking-[-0.02em]; }
+  .amount { @apply text-[52px] font-bold leading-none tracking-[-0.02em] tabular-nums; }
 }
 
 .safe-area { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-@media (prefers-reduced-motion: reduce) { .animate-ping, .animate-pulse { animation: none; } }
+/* listening: two soft rings around the mic */
+@keyframes ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.55); opacity: 0; } }
+.ring { animation: ring 1.8s ease-out infinite; }
+.ring-2 { animation-delay: .9s; }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet-in { animation: sheet-in .18s ease-out; }
+@media (prefers-reduced-motion: reduce) { .animate-ping, .animate-pulse, .ring, .sheet-in { animation: none; } }
 .avatar::before { content: attr(data-initial); }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }

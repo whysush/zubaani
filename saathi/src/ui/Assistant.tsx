@@ -94,9 +94,9 @@ export function FlowInput({ source, compact = false }: { source: Source; compact
 }
 
 /** Tap to speak (it stops by itself after a pause), or hold while speaking. */
-export function MicButton({ size = 52, source }: { size?: number; source?: Source }) {
+export function MicButton({ size = 52, source, pill = false }: { size?: number; source?: Source; pill?: boolean }) {
   const a = useAssistantCtx();
-  const { listening, opening, thinking, level } = a.mic;
+  const { listening, opening, thinking } = a.mic;
   const { t } = useT();
   const supported = speechSupported();
   const downAt = useRef(0); // 0: this press does not control a recording
@@ -131,15 +131,14 @@ export function MicButton({ size = 52, source }: { size?: number; source?: Sourc
       onContextMenu={(e) => e.preventDefault()}
       data-source={source}
       data-mic={listening ? 'listening' : opening ? 'opening' : thinking ? 'thinking' : 'idle'}
-      className={`relative grid shrink-0 select-none place-items-center rounded-full text-white transition ${listening ? 'bg-red-600' : supported ? 'bg-ink' : 'bg-muted'}`}
-      style={{ width: size, height: size, touchAction: 'none', WebkitTouchCallout: 'none' }}
+      className={pill
+        ? `relative flex h-16 min-w-0 flex-1 select-none items-center justify-center gap-2.5 rounded-full text-[17px] font-medium text-white transition ${supported ? 'bg-ink active:bg-black' : 'bg-muted'}`
+        : `relative grid shrink-0 select-none place-items-center rounded-full text-white transition ${supported ? 'bg-ink' : 'bg-muted'}`}
+      style={pill ? { touchAction: 'none', WebkitTouchCallout: 'none' } : { width: size, height: size, touchAction: 'none', WebkitTouchCallout: 'none' }}
     >
-      {listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500 opacity-40" />}
-      {listening && (
-        <span className="absolute -inset-1 rounded-full border-4 border-red-400" style={{ transform: `scale(${1 + level * 0.35})` }} />
-      )}
-      {(thinking || opening) && <span className="absolute -inset-1 animate-spin rounded-full border-2 border-line border-t-ink" />}
-      <MicIcon />
+      {(thinking || opening) && <span className={`absolute -inset-1 animate-spin border-2 border-line border-t-ink ${pill ? 'rounded-full opacity-60' : 'rounded-full'}`} />}
+      <Icon name="mic" size={24} />
+      {pill && <span>{thinking ? 'Working it out…' : 'Tap to speak'}</span>}
     </button>
   );
 }
@@ -151,22 +150,58 @@ export const MicIcon = () => (
   </svg>
 );
 
+/** "Working it out…" while the words are being understood. Listening has its own screen. */
 export function LevelMeter() {
-  const { listening, thinking, level, metered, interim } = useAssistantCtx().mic;
-  const heard = useHeard();
+  const { thinking } = useAssistantCtx().mic;
   const { t } = useT();
-  if (thinking) return <div role="status" className="card mx-3 mt-3 p-3 text-sm text-muted">{t('thinking')}</div>;
-  if (!listening) return null;
+  if (!thinking) return null;
+  return <div role="status" className="py-2 text-[17px] text-muted">{t('thinking')}</div>;
+}
+
+/** Listening: a full white screen with the words as they are heard. */
+export function ListeningScreen() {
+  const a = useAssistantCtx();
+  const { listening, opening, level, interim } = a.mic;
+  const heard = useHeard();
+  if (!listening && !opening) return null;
+  const words = interim ? heard(interim) : '';
+  const cut = words.lastIndexOf(' ');
   return (
-    <div className="mx-3 mt-3 rounded-2xl bg-red-50 p-3 text-sm text-red-800">
-      <div className="mb-1 flex items-center gap-2 font-semibold"><span className="h-2 w-2 animate-pulse rounded-full bg-red-600" /> {t('listening')}</div>
-      {metered && <div className="h-2 overflow-hidden rounded bg-red-100"><div className="h-full bg-red-500 transition-all" style={{ width: `${Math.round(level * 100)}%` }} /></div>}
-      {interim && <div data-testid="interim" className="mt-1 text-stone-700">{heard(interim)}</div>}
+    <div data-testid="listening" className="absolute inset-0 z-40 flex flex-col items-center bg-white px-8 pb-10 pt-16 text-center">
+      <div className="text-[15px] text-muted">Listening… <span className="text-ink">Sun raha hoon</span></div>
+      <div data-testid="interim" className="mt-12 min-h-[80px] text-[30px] font-medium leading-snug">
+        {words ? <>{cut > 0 ? words.slice(0, cut + 1) : ''}<span className="text-[#B5B5B5]">{cut > 0 ? words.slice(cut + 1) : words}…</span></> : <span className="text-[#B5B5B5]">Say it in your language</span>}
+      </div>
+      <div className="flex-1" />
+      <button type="button" aria-label="Stop" onClick={() => a.mic.stop()} className="relative grid h-[120px] w-[120px] place-items-center rounded-full bg-ink text-white">
+        <span className="ring absolute inset-0 rounded-full bg-[#BDBDBD]" />
+        <span className="ring ring-2 absolute inset-0 rounded-full bg-[#BDBDBD]" />
+        <span className="absolute inset-0 rounded-full bg-ink" style={{ transform: `scale(${1 + Math.min(level, 1) * 0.12})` }} />
+        <Icon name="mic" size={40} className="relative" />
+      </button>
+      <button type="button" onClick={() => a.mic.stop()} className="btn-soft btn-big mt-8 w-40">Stop</button>
+      <div className="mt-6 text-[14px] text-muted">Hold the phone close in a noisy shop</div>
     </div>
   );
 }
 
-/** The big read-back card. */
+/** The saved toast: a black pill above the dock, with Undo counting down from 10. */
+function SavedToast({ left, undo }: { left: number; undo: () => void }) {
+  return (
+    <div role="status" aria-live="polite" data-testid="saved-toast" className="flex items-center gap-3 rounded-[22px] bg-ink py-2 pe-2 ps-5 text-white">
+      <Icon name="tick" size={20} />
+      <span className="flex-1 text-[16px]">Saved <span className="text-[#B5B5B5]">· Save ho gaya</span></span>
+      <button onClick={undo} className="h-11 shrink-0 rounded-full bg-white px-4 font-bold text-ink">Undo · {left}</button>
+    </div>
+  );
+}
+
+/** True when the reply is only "saved": that is a toast, not a sheet. */
+export function isSlim(r: ReturnType<typeof useAssistantCtx>['reply']) {
+  return !r || (r.tone === 'ok' && !!r.savedIds?.length && !r.chips?.length);
+}
+
+/** The conversation card. In a sheet for questions and read-back; a toast for "saved". */
 export function AssistantCard({ source }: { source: Source }) {
   const a = useAssistantCtx();
   const heard = useHeard();
@@ -180,24 +215,18 @@ export function AssistantCard({ source }: { source: Source }) {
     const i = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(i);
   }, [ticking, a.listenWindowUntil]);
-  // a plain "Done." is just one slim line with Undo, and goes away by itself
-  const slim = !!r && r.tone === 'ok' && !!r.savedIds?.length && !r.chips?.length;
-  if (slim && !(a.undo && a.undo.until > now)) return null;
-  if (slim) {
-    return (
-      <div className="mx-3 mt-3 flex items-center justify-between rounded-xl bg-ink py-1 pe-1 ps-4 text-white">
-        <span role="status" aria-live="polite">✓ {t('saved')}</span>
-        <button onClick={a.doUndo} className="btn px-3">{t('undoBtn')} ({Math.min(10, Math.ceil((a.undo!.until - now) / 1000))})</button>
-      </div>
-    );
-  }
-  if (!r && !a.undo) return null;
+  const undoLeft = a.undo && a.undo.until > now ? Math.min(10, Math.ceil((a.undo.until - now) / 1000)) : 0;
+  if (isSlim(r)) return undoLeft ? <SavedToast left={undoLeft} undo={a.doUndo} /> : null;
+  if (!r) return null;
 
-  const tone = r?.tone ?? 'ok';
-  const edge = { ask: 'bg-ink', confirm: 'bg-brand-600', ok: 'bg-brand-600', error: 'bg-red-600', info: 'bg-line' }[tone];
-  const yesNo = r?.chips?.filter((c) => c.kind === 'yes' || c.kind === 'no') ?? [];
-  const others = r?.chips?.filter((c) => !c.kind || c.kind === 'neutral') ?? [];
+  const tone = r.tone ?? 'ok';
+  const yesNo = r.chips?.filter((c) => c.kind === 'yes' || c.kind === 'no') ?? [];
+  const others = r.chips?.filter((c) => !c.kind || c.kind === 'neutral') ?? [];
+  const people = others.filter((c) => /^[@#]/.test(c.value) && !c.value.startsWith('#wa:'));
+  const small = others.filter((c) => !people.includes(c));
   const listenLeft = Math.max(0, a.listenWindowUntil - now);
+  const plain = (l: string) => l.replace(/^[✓✗]\s*/, '');
+  const context = tone === 'confirm' ? 'Is this right?' : tone === 'error' ? 'Sorry, I missed that' : '';
 
   const choose = (c: Chip) => {
     if (c.value.startsWith('#wa:')) {
@@ -211,58 +240,58 @@ export function AssistantCard({ source }: { source: Source }) {
   };
 
   return (
-    <div className="card relative mx-3 mt-3 overflow-hidden p-4 ps-5">
-      <span className={`absolute inset-y-0 start-0 w-1 ${edge}`} />
-      {r && tone !== 'confirm' && (
-        <button onClick={a.dismiss} aria-label={t('close')} className="absolute end-1 top-1 grid h-11 w-11 place-items-center rounded-full text-muted"><Icon name="close" size={18} /></button>
+    <div className="relative">
+      {tone !== 'confirm' && (
+        <button onClick={a.dismiss} aria-label={t('close')} className="absolute -end-3 -top-1 grid h-11 w-11 place-items-center rounded-full text-muted"><Icon name="close" size={20} /></button>
       )}
-      {r && (
-        <>
-          {r.heard && <div className="mb-1 break-words pe-9 text-sm text-muted">{t('heardLabel')}: “<bdi data-testid="heard">{heard(r.heard)}</bdi>”</div>}
-          {r.heard && (a.heardBy === 'browser' || a.heardBy === 'cloud') && <div data-testid="heard-online" className="mb-1 pe-9 text-xs text-muted">⚠ {t('heardOnline')}</div>}
-          <div role="status" aria-live="polite" className={tone === 'confirm' ? '' : 'pe-9'}>
-            <div className="text-xl font-semibold leading-snug">{r.en}</div>
-            {r.text !== r.en && <div lang={langInfo(r.lang).bcp47} dir={langInfo(r.lang).rtl ? 'rtl' : 'ltr'} className="mt-1 text-base leading-snug text-muted">({r.text})</div>}
-          </div>
-          {r.hint && tone === 'confirm' && <div data-testid="card-hint" className="mt-2 text-sm text-muted">{r.hint}</div>}
-          {others.length > 0 && (
-            <div className={others.some((c) => /^[@#]/.test(c.value)) ? 'mt-3 space-y-2' : 'mt-3 flex flex-wrap gap-2'}>
-              {others.map((c) => /^[@#]/.test(c.value) ? (
-                // people: one per line, with the address that tells them apart
-                <button key={c.value} onClick={() => choose(c)} className="block min-h-[48px] w-full rounded-xl border border-line px-3 py-2 text-start active:bg-brand-50">
-                  <span className="block font-semibold">{c.label}</span>
-                  {c.sub && <span className="block text-sm text-muted">{c.sub}</span>}
-                </button>
-              ) : (
-                <button key={c.value} onClick={() => choose(c)} className="btn-line">{c.label}</button>
-              ))}
-            </div>
-          )}
-          {yesNo.length > 0 && (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              {yesNo.map((c) => (
-                <button key={c.value} onClick={() => choose(c)} className={`${c.kind === 'yes' ? 'btn-main' : 'btn-line'} py-3 text-lg`}>{c.label}</button>
-              ))}
-            </div>
-          )}
-          {listenLeft > 0 && yesNo.length > 0 && (
-            <div className="mt-2 h-1 overflow-hidden rounded bg-line"><div className="h-full bg-brand-600" style={{ width: `${(listenLeft / 5000) * 100}%` }} /></div>
-          )}
-          {r.examples && (
-            <div className="mt-3 space-y-1 text-sm text-muted">
-              <div className="font-semibold">{t('tryLabel')}</div>
-              {r.examples.map((e, i) => <div key={e}>• {msg('en', `ex${i + 1}`)}{r.lang !== 'en' && <> (<bdi>{e}</bdi>)</>}</div>)}
-            </div>
-          )}
-          {r.showFallback && <QuickForm source={source} />}
-        </>
-      )}
-      {a.undo && a.undo.until > now && (
-        <div className="mt-3 flex items-center justify-between rounded-xl bg-brand-50 py-1 pe-1 ps-3 text-brand-800">
-          <span>✓ {t('saved')}</span>
-          <button onClick={a.doUndo} className="btn bg-white px-3 text-brand-700">{t('undoBtn')} ({Math.min(10, Math.ceil((a.undo.until - now) / 1000))})</button>
+      {(r.heard || context) && (
+        <div className="pe-10 text-[14px] text-muted">
+          {r.heard ? <>{t('heardLabel')}: “<bdi data-testid="heard">{heard(r.heard)}</bdi>”</> : null}
+          {r.heard && context ? ' · ' : ''}{context}
         </div>
       )}
+      <div role="status" aria-live="polite" className={`mt-1 ${tone === 'confirm' ? '' : 'pe-8'}`}>
+        <div className="text-[26px] font-bold leading-tight tracking-[-0.01em]">{r.en}</div>
+        {r.text !== r.en && <div lang={langInfo(r.lang).bcp47} dir={langInfo(r.lang).rtl ? 'rtl' : 'ltr'} className="mt-2 text-[15px] leading-snug text-muted">{r.text}</div>}
+      </div>
+      {r.hint && tone === 'confirm' && <div data-testid="card-hint" className="mt-2 text-[15px] text-muted">{r.hint}</div>}
+      {people.length > 0 && (
+        <div className="mt-4 border-t border-line">
+          {people.map((c) => (
+            <button key={c.value} onClick={() => choose(c)} className="row">
+              <span className="min-w-0 flex-1"><span className="block text-[17px]">{c.label}</span>{c.sub && <span className="block text-[14px] text-muted">{c.sub}</span>}</span>
+              <Icon name="chevron" size={20} className="text-muted rtl:-scale-x-100" />
+            </button>
+          ))}
+        </div>
+      )}
+      {small.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {small.map((c) => c.value.startsWith('#wa:')
+            ? <button key={c.value} onClick={() => choose(c)} className="btn-main btn-big w-full"><Icon name="bubble" size={20} />{c.label}</button>
+            : <button key={c.value} onClick={() => choose(c)} className="min-h-[56px] rounded-full bg-fill px-5 text-[17px] tabular-nums active:bg-brand-100">{c.label}</button>)}
+        </div>
+      )}
+      {yesNo.length > 0 && (
+        <div className="mt-5 flex flex-col gap-2.5">
+          {yesNo.map((c) => (
+            <button key={c.value} onClick={() => choose(c)} className={`${c.kind === 'yes' ? 'btn-main' : 'btn-soft'} btn-big w-full`}>{c.kind === 'yes' && tone === 'confirm' ? plain(c.label).replace(/^Yes\b/, 'Yes, save') : plain(c.label)}</button>
+          ))}
+        </div>
+      )}
+      {listenLeft > 0 && yesNo.length > 0 && (
+        <div className="mt-3 h-1 overflow-hidden rounded-full bg-fill2"><div className="h-full bg-ink" style={{ width: `${(listenLeft / 5000) * 100}%` }} /></div>
+      )}
+      {r.examples && (
+        <div className="mt-4">
+          <div className="sec">For example</div>
+          <div className="space-y-2">{r.examples.map((e, i) => <div key={e} className="rounded-2xl bg-fill px-4 py-3 text-[15px]">“{msg('en', `ex${i + 1}`)}”{r.lang !== 'en' && <span className="text-muted"> (<bdi>{e}</bdi>)</span>}</div>)}</div>
+        </div>
+      )}
+      {r.showFallback && <QuickForm source={source} />}
+      {yesNo.some((c) => c.kind === 'yes') && <div className="mt-4 text-center text-[12px] text-muted">You can also just say “haan”.{r.heard && (a.heardBy === 'browser' || a.heardBy === 'cloud') && <span data-testid="heard-online"> {t('heardOnline')}</span>}</div>}
+      {!yesNo.some((c) => c.kind === 'yes') && r.heard && (a.heardBy === 'browser' || a.heardBy === 'cloud') && <div data-testid="heard-online" className="mt-4 text-center text-[12px] text-muted">{t('heardOnline')}</div>}
+      {undoLeft > 0 && <div className="mt-4"><SavedToast left={undoLeft} undo={a.doUndo} /></div>}
     </div>
   );
 }
@@ -322,11 +351,11 @@ export function EntryForm({ customerId, kind, source, done }: { customerId: stri
         <div role="radiogroup" aria-label={t('payMode')} className="grid grid-cols-3 gap-1">
           {(['cash', 'upi', 'card'] as const).map((m) => (
             <button type="button" key={m} role="radio" aria-checked={mode === m} data-mode={m} onClick={() => setMode(mode === m ? '' : m)}
-              className={`min-h-[44px] rounded-lg border text-sm font-medium ${mode === m ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>{t({ cash: 'mCash', upi: 'mUpi', card: 'mCard' }[m])}</button>
+              className={`min-h-[48px] rounded-full text-[15px] font-medium ${mode === m ? 'bg-ink text-white' : 'bg-fill2'}`}>{t({ cash: 'mCash', upi: 'mUpi', card: 'mCard' }[m])}</button>
           ))}
         </div>
       )}
-      <button disabled={!(total > 0) || over} className="btn-main w-full">{t('go')}</button>
+      <button disabled={!(total > 0) || over} className="btn-main btn-big w-full">{t('go')}</button>
     </form>
   );
 }
@@ -335,9 +364,9 @@ export type EntryKindChoice = 'add_credit' | 'record_payment';
 export function KindSwitch({ kind, set }: { kind: EntryKindChoice; set: (k: EntryKindChoice) => void }) {
   const { t } = useT();
   return (
-    <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1">
+    <div className="seg">
       {(['add_credit', 'record_payment'] as const).map((k) => (
-        <button type="button" key={k} aria-pressed={kind === k} onClick={() => set(k)} className={`min-h-[40px] rounded-lg px-2 font-semibold ${kind === k ? 'bg-white text-brand-700 shadow-card' : 'text-muted'}`}><T k={k === 'add_credit' ? 'kCredit' : 'kPayment'} /></button>
+        <button type="button" key={k} aria-pressed={kind === k} onClick={() => set(k)} ><T k={k === 'add_credit' ? 'kCredit' : 'kPayment'} /></button>
       ))}
     </div>
   );

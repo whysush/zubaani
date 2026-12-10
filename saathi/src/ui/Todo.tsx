@@ -44,16 +44,16 @@ function AddTodo({ customerId }: { customerId?: string }) {
   const [text, setText] = useState('');
   const add = (value: string) => splitLines(value).forEach((line) => a.raw({ kind: 'todo', text: line.slice(0, 300), source: 'app', customerId }));
   return (
-    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { add(text); setText(''); } }}>
+    <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { add(text); setText(''); } }}>
       <input
         data-testid="todo-new" value={text} maxLength={300} onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const pasted = e.clipboardData.getData('text');
           if (splitLines(pasted).length > 1) { e.preventDefault(); add(text + pasted); setText(''); }
         }}
-        placeholder={t('addTodo')} aria-label={t('addTodo')} autoComplete="off" className="field min-w-0 flex-1"
+        placeholder="Add a task…" aria-label={t('addTodo')} autoComplete="off" className="field min-w-0 flex-1"
       />
-      <button disabled={!text.trim()} aria-label={t('add')} className="btn-main w-12 shrink-0 px-0"><Icon name="plus" /></button>
+      {text.trim() && <button aria-label={t('add')} className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full bg-ink text-white"><Icon name="plus" /></button>}
     </form>
   );
 }
@@ -74,9 +74,9 @@ export function CustomerTodos({ id }: { id: string }) {
 
 function TodoList({ items, editing, setEditing, now }: { items: Task[]; editing: string | null; setEditing: (id: string | null) => void; now: number }) {
   return (
-    <ul className="card divide-y divide-line">
+    <ul>
       {items.map((x) => (editing === x.id
-        ? <li key={x.id} className="p-4"><EditTodo task={x} close={() => setEditing(null)} /></li>
+        ? <li key={x.id} className="my-2 rounded-3xl bg-fill p-5 [&_.field]:bg-white"><EditTodo task={x} close={() => setEditing(null)} /></li>
         : <TodoRow key={x.id} task={x} late={isLate(x, now)} now={now} edit={() => setEditing(x.id)} />))}
     </ul>
   );
@@ -117,7 +117,7 @@ export function TodoTab() {
   const nDone = done.length + doneOrders.length;
 
   return (
-    <div className="space-y-5 p-4">
+    <div className="space-y-7 px-6">
       <AddTodo />
 
       {(all.length >= SEARCH_FROM || searching) && (
@@ -127,22 +127,22 @@ export function TodoTab() {
         </div>
       )}
       {filters.length > 0 && all.length > 1 && (
-        <div data-testid="todo-filters" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+        <div data-testid="todo-filters" className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6">
           {([['all', all.length], ...filters] as [Filter, number][]).map(([f, n]) => (
-            <button key={f} data-filter={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm ${filter === f ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>
+            <button key={f} data-filter={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className={`chip shrink-0 whitespace-nowrap ${filter === f ? '!bg-ink text-white' : ''}`}>
               {f === 'all' ? <T k="fAll" /> : f[0] === '#' ? <bdi>{f}</bdi> : <T k={FILTERS.find(([k]) => k === f)![1]} />} {n}
             </button>
           ))}
         </div>
       )}
 
-      {open.length === 0 && (!plain || orders.length === 0) && <div className="card px-4 py-8 text-center text-muted"><T k={searching ? 'none' : 'listEmpty'} /></div>}
+      {open.length === 0 && (!plain || orders.length === 0) && <div className="rounded-3xl bg-fill px-5 py-6 text-[15px] text-muted"><T k={searching ? 'none' : 'listEmpty'} /></div>}
 
       {GROUPS.map((g) => {
         const items = open.filter((x) => group(x, now) === g);
         return items.length > 0 && (
           <section key={g} data-group={g}>
-            <Title><span className={g === 'overdue' ? 'text-red-700' : ''}><T k={g} /></span> <span className="font-normal">{items.length}</span></Title>
+            <Title><T k={g} /></Title>
             <TodoList items={items} editing={editing} setEditing={setEditing} now={now} />
           </section>
         );
@@ -151,9 +151,9 @@ export function TodoTab() {
       {plain && orders.length > 0 && (
         <section data-group="orders">
           <Title><T k="orders" /> <span className="font-normal">{orders.length}</span></Title>
-          <ul className="card divide-y divide-line">
+          <ul>
             {orders.map((o) => (
-              <li key={o.id} className="flex items-center">
+              <li key={o.id} className="flex min-h-[60px] items-center border-b border-line last:border-0">
                 <Tick done={false} label={o.item} toggle={() => store.setOrder(o.id, 'done')} />
                 <span className="min-w-0 flex-1 break-words py-3 font-medium">{[o.qty, o.unit ?? (o.qty ? '×' : ''), o.item].filter(Boolean).join(' ')}</span>
                 <button aria-label={`${t('remove')}: ${o.item}`} onClick={() => store.setOrder(o.id, 'cancelled')} className="grid h-12 w-12 shrink-0 place-items-center text-muted"><Icon name="trash" size={18} /></button>
@@ -163,8 +163,6 @@ export function TodoTab() {
         </section>
       )}
 
-      {plain && <FestivalSection />}
-      {plain && <StockSection />}
       {plain && shop.subscriptions.some(isActive) && (
         <section>
           <Title><T k="daily" /></Title>
@@ -180,13 +178,13 @@ export function TodoTab() {
       )}
 
       {plain && nDone > 0 && (
-        <details className="card" data-group="completed">
-          <summary className="cursor-pointer px-4 py-3 font-medium text-muted"><T k="completed" /> {nDone}</summary>
-          <ul className="divide-y divide-line border-t border-line">
+        <details data-group="completed">
+          <summary className="sec cursor-pointer"><T k="completed" /> {nDone}</summary>
+          <ul>
             {done.slice(0, 50).map((x) => (
               <li key={x.id} className="flex items-center text-muted">
                 <Tick done label={x.text} toggle={() => store.setTask(x.id, 'open')} />
-                <span className="min-w-0 flex-1 break-words py-3 pe-4 line-through">{x.text}</span>
+                <span className="min-w-0 flex-1 break-words py-3 pe-4 text-[17px] line-through">{x.text}</span>
               </li>
             ))}
             {doneOrders.slice(0, 50).map((o) => (
@@ -196,7 +194,7 @@ export function TodoTab() {
               </li>
             ))}
           </ul>
-          <div className="border-t border-line p-2"><button onClick={() => store.clearDone()} className="btn w-full text-sm text-muted"><T k="clearDone" /></button></div>
+          <button onClick={() => store.clearDone()} className="mt-2 min-h-[44px] text-[15px] text-muted underline underline-offset-[3px]"><T k="clearDone" /></button>
         </details>
       )}
     </div>
@@ -205,9 +203,9 @@ export function TodoTab() {
 
 export function Tick({ done, label, toggle, small }: { done: boolean; label: string; toggle: () => void; small?: boolean }) {
   return (
-    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={toggle} className={`grid shrink-0 place-items-center ${small ? 'h-10 w-10' : 'h-12 w-12'}`}>
-      <span className={`grid ${small ? 'h-4 w-4' : 'h-5 w-5'} place-items-center rounded-full border-2 ${done ? 'border-muted bg-muted text-white' : 'border-ink'}`}>
-        {done && <svg aria-hidden viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 6l3 3 5-6" /></svg>}
+    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={toggle} className={`-ms-2.5 grid shrink-0 place-items-center ${small ? 'h-10 w-10' : 'h-12 w-12'}`}>
+      <span className={`grid ${small ? 'h-5 w-5' : 'h-6 w-6'} place-items-center rounded-full border-2 border-ink ${done ? 'bg-ink text-white' : ''}`}>
+        {done && <svg aria-hidden viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 6l3 3 5-6" /></svg>}
       </span>
     </button>
   );
@@ -230,28 +228,27 @@ function TodoRow({ task: x, late, now, edit }: { task: Task; late: boolean; now:
   const cat = categoryOf(x);
   const kindKey = { calls: 'fCalls', money: 'fMoney', deliveries: 'deliveries', other: 'tReminder' }[cat];
   return (
-    <li data-testid="todo" data-kind={cat}>
-      <div className="flex items-start">
+    <li data-testid="todo" data-kind={cat} className="border-b border-line last:border-0">
+      <div className="flex min-h-[60px] items-center gap-2">
         <Tick done={false} label={x.text} toggle={() => store.setTask(x.id, 'done')} />
-        <button onClick={edit} className="min-w-0 flex-1 py-3 pe-4 text-start">
-          <span className="mb-0.5 flex flex-wrap items-center gap-2">
-            <span data-testid="todo-kind" className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cat === 'money' ? 'bg-ink text-white' : 'border border-ink text-ink'}`}><T k={kindKey} soft="opacity-70" />{cat === 'money' && x.collect ? ` ${formatINR(x.collect)}` : ''}</span>
-            {who && <span data-testid="todo-who" className="text-sm text-muted"><T k="forWho" p={{ who }} /></span>}
+        <button onClick={edit} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-start">
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-[17px]">{x.urgent && <Icon name="flag" size={14} className="me-1 inline align-[-1px]" />}{x.text}</span>
+            <span className="flex flex-wrap gap-x-2 text-[14px] text-muted empty:hidden">
+              {cat === 'money' && x.collect ? <span data-testid="todo-kind">Collect {formatINR(x.collect)}</span> : null}
+              {who && <span data-testid="todo-who"><T k="forWho" p={{ who }} /></span>}
+              {steps.length > 0 && <span>{steps.filter((p) => p.done).length}/{steps.length} steps</span>}
+              {x.tags?.map((g) => <bdi key={g}>#{g}</bdi>)}
+              {x.notes && <span className="line-clamp-1 break-words">{x.notes}</span>}
+            </span>
           </span>
-          <span className="block break-words font-medium">{x.text}</span>
-          {x.notes && <span className="mt-0.5 line-clamp-2 block whitespace-pre-line break-words text-sm text-muted">{x.notes}</span>}
-          <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted empty:hidden">
-            {x.urgent && <span className="flex items-center gap-1 font-medium text-ink"><Icon name="flag" size={14} /><T k="urgent" /></span>}
-            {x.dueAt && <span className={`flex items-center gap-1 ${late ? 'text-red-700' : ''}`}><Icon name="clock" size={14} />{formatDue('en', x.dueAt, !!x.hasTime, now).replace(/^./, (c) => c.toUpperCase())}</span>}
-            {x.repeat && <span className="flex items-center gap-1"><Icon name="repeat" size={14} /><span><Both text={(l) => repeatText(l, x)} /></span></span>}
-            {steps.length > 0 && <span>{steps.filter((p) => p.done).length}/{steps.length}</span>}
-            {x.tags?.map((g) => <bdi key={g}>#{g}</bdi>)}
-            {x.source === 'lock' && <Icon name="lock" size={14} />}
+          <span className={`shrink-0 text-end text-[15px] ${late ? 'font-bold text-ink' : 'text-muted'}`}>
+            {x.repeat ? <Both text={(l) => repeatText(l, x)} /> : x.dueAt ? formatDue('en', x.dueAt, !!x.hasTime, now).replace(/^./, (c) => c.toUpperCase()) : null}
           </span>
         </button>
       </div>
       {steps.length > 0 && (
-        <ul className="pb-2 ps-9">
+        <ul className="pb-2 ps-8">
           {steps.map((p) => (
             <li key={p.id} className="flex items-center">
               <Tick done={p.done} label={`${x.text}: ${p.text}`} toggle={() => store.toggleStep(x.id, p.id)} small />
@@ -435,14 +432,12 @@ export function DueAlert() {
   if (!x) return null;
   const hide = () => setDue(due.filter((id) => id !== x.id));
   return (
-    <div role="alert" data-testid="due-alert" className="border-b border-line bg-ink px-4 py-3 text-white">
-      <div className="text-sm opacity-80"><T k="dueNow" /></div>
-      <div className="break-words font-semibold">{x.text}</div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button onClick={() => { store.setTask(x.id, 'done'); hide(); }} className="btn bg-white px-3 text-sm text-ink"><span><T k="markDone" /></span></button>
-        <button onClick={() => { store.snooze(x.id, Date.now() + 3600000); hide(); }} className="btn border border-white/40 px-3 text-sm"><span><T k="inHour" /></span></button>
-        <button onClick={hide} aria-label={t('close')} className="ms-auto grid h-11 w-11 place-items-center"><Icon name="close" size={18} /></button>
-      </div>
+    <div role="alert" data-testid="due-alert" className="mx-4 mt-3 flex items-center gap-3 rounded-3xl bg-ink py-3 pe-2 ps-5 text-white">
+      <Icon name="bell" size={20} />
+      <div className="min-w-0 flex-1 break-words text-[16px]">Now: {x.text}</div>
+      <button onClick={() => { store.snooze(x.id, Date.now() + 3600000); hide(); }} className="min-h-[44px] shrink-0 px-2 text-[14px] text-white/70"><T k="inHour" /></button>
+      <button onClick={() => { store.setTask(x.id, 'done'); hide(); }} className="min-h-[44px] shrink-0 rounded-full px-3 text-[15px] font-bold">Done</button>
+      <button onClick={hide} aria-label={t('close')} className="grid h-11 w-9 shrink-0 place-items-center text-white/70"><Icon name="close" size={18} /></button>
     </div>
   );
 }

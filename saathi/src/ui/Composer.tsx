@@ -40,10 +40,21 @@ export function Composer({ source = 'app' }: { source?: Source }) {
     window.clearTimeout(timer.current);
     if (looks && shop.settings.autoSendFlow) timer.current = window.setTimeout(() => submit(value), 900);
   };
-  const hint = a.mic.listening ? 'Listening… tap the mic to stop' : yesNo && (listening || a.reply) ? 'Say “haan” or “nahi”, or tap' : dictated && shop.settings.autoSendFlow ? 'Sending…' : `Speak or type: “${examplesFor(shop.profile)[0]}”`;
+  // On a phone the dock is one big "Tap to speak" button; the keyboard button opens the text box.
+  const [typing, setTyping] = useState(false);
+  const hint = yesNo && (listening || a.reply) ? 'Say “haan” or “nahi”, or tap' : dictated && shop.settings.autoSendFlow ? 'Sending…' : `Speak or type: “${examplesFor(shop.profile)[0]}”`;
+  if (!typing) {
+    return (
+      <div data-testid="composer" className="flex gap-2.5 px-5 pb-3">
+        <MicButton source={source} pill />
+        <button type="button" aria-label="Type instead" title="Type instead" data-testid="type-instead" onClick={() => { setTyping(true); setTimeout(() => ref.current?.focus(), 0); }}
+          className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-fill2 active:bg-brand-100"><Icon name="keyboard" size={24} stroke={1.7} /></button>
+      </div>
+    );
+  }
   return (
-    <form data-testid="composer" onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex items-center gap-2 px-3 pb-2 pt-2">
-      <div className={`flex min-w-0 flex-1 items-center rounded-full border bg-white ps-4 transition focus-within:border-ink ${dictated || listening ? 'border-ink' : 'border-line'}`}>
+    <form data-testid="composer" onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex items-center gap-2.5 px-5 pb-3">
+      <div className={`flex h-16 min-w-0 flex-1 items-center rounded-full border bg-fill ps-5 transition focus-within:border-ink ${dictated || listening ? 'border-ink' : 'border-transparent'}`}>
         <input
           ref={ref}
           value={text}
@@ -53,11 +64,11 @@ export function Composer({ source = 'app' }: { source?: Source }) {
           aria-label="Speak or type"
           dir="auto"
           enterKeyHint="send"
-          className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted/70 focus-visible:outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-muted focus-visible:outline-none"
         />
-        {text.trim() && <button type="submit" aria-label="Send" className="me-1 grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-white"><Icon name="send" size={20} className="rtl:-scale-x-100" /></button>}
+        {text.trim() && <button type="submit" aria-label="Send" className="me-2 grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink text-white"><Icon name="send" size={20} className="rtl:-scale-x-100" /></button>}
       </div>
-      <MicButton source={source} size={52} />
+      <MicButton source={source} size={64} />
     </form>
   );
 }

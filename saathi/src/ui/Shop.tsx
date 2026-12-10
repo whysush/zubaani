@@ -69,8 +69,9 @@ export function ExportCard({ onPrint }: { onPrint: (p: PrintJob) => void }) {
   const bad = filter.from !== undefined && filter.to !== undefined && filter.from > filter.to;
   const name = people.find((c) => c.id === who)?.name;
   return (
-    <div data-testid="export" className="card space-y-3 p-4">
-      <div className="font-semibold"><T k="export" /></div>
+    <details data-testid="export" className="mt-8 [&[open]]:rounded-3xl [&[open]]:bg-fill [&[open]]:p-5 [&_.field]:bg-white">
+      <summary className="min-h-[44px] cursor-pointer list-none py-2 text-[16px] font-medium underline underline-offset-[3px]">Download CSV or print</summary>
+      <div className="mt-3 space-y-3">
       <Field label={<T k="customer" />}>{(id) => (
         <select id={id} data-testid="export-who" value={who} onChange={(e) => setWho(e.target.value)} className="field">
           <option value="">{t('allCustomers')}</option>
@@ -93,7 +94,8 @@ export function ExportCard({ onPrint }: { onPrint: (p: PrintJob) => void }) {
           onPrint(filter);
         }}><span><T k="exportPdf" below /></span></button>
       </div>
-    </div>
+      </div>
+    </details>
   );
 }
 
@@ -289,7 +291,7 @@ export function DataCard() {
   const mb = (n: number) => `${(n / 1e6).toFixed(n < 1e6 ? 2 : 0)} MB`;
   const rows: [string, number][] = [['Customers', shop.customers.length], ['Entries in the book', shop.ledger.length], ['To-dos', shop.tasks.length], ['Repeat deliveries', shop.subscriptions.length], ['Purchases', shop.purchases?.length ?? 0], ['Activity log', shop.audit?.length ?? 0]];
   return (
-    <details data-testid="your-data" className="card p-4">
+    <details data-testid="your-data" className="rounded-3xl bg-fill p-5">
       <summary className="cursor-pointer font-semibold"><T k="yourData" /></summary>
       <div className="mt-3 space-y-3 text-sm">
         <p><T k="dataWhere" below /></p>
@@ -311,7 +313,7 @@ export function PilotCard() {
   const rows: [string, string][] = [['Entries saved', String(p.entries)], ['Median time per entry', p.entries ? `${p.medianSeconds} s` : '—'], ['Slowest 10% take', p.entries ? `${p.p90Seconds} s or more` : '—'],
     ['Conversations where the app asked again', pc(p.askedAgain)], ['Entries corrected afterwards', p.entries ? pc(p.correctionRate) : '—'], ['Started by voice', pc(p.byVoice)]];
   return (
-    <details data-testid="pilot" className="card p-4">
+    <details data-testid="pilot" className="rounded-3xl bg-fill p-5">
       <summary className="cursor-pointer font-semibold">Field test numbers <span className="font-normal text-muted">{p.conversations}</span></summary>
       <p className="mt-2 text-sm text-muted">Kept on this device for shop pilots: times and counts only, never names, amounts or words. Not in backups. Since {new Date(p.since).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.</p>
       <ul className="mt-2 divide-y divide-line text-sm">{rows.map(([k, v]) => <li key={k} className="flex justify-between gap-2 py-1"><span>{k}</span><span className="shrink-0 tabular-nums">{v}</span></li>)}</ul>
@@ -333,7 +335,7 @@ export function ActivityCard() {
   const shop = useShop();
   const list = (shop.audit ?? []).slice(-100).reverse();
   return (
-    <details data-testid="activity" className="card p-4">
+    <details data-testid="activity" className="rounded-3xl bg-fill p-5">
       <summary className="cursor-pointer font-semibold"><T k="activity" /> <span className="font-normal text-muted">{shop.audit?.length ?? 0}</span></summary>
       {list.length === 0 ? <div className="mt-2 text-sm text-muted"><T k="none" /></div> : (
         <ul className="mt-2 divide-y divide-line text-sm">

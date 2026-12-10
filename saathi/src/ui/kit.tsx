@@ -5,7 +5,7 @@ const PATHS = {
   book: 'M5 4.5A1.5 1.5 0 0 1 6.500 3H19v18H6.500A1.500 1.500 0 0 1 5 19.500zM5 17.500h14M9 7.500h6',
   tasks: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 1.500-2M4 12l1 1 1.500-2M4 18l1 1 1.500-2',
   check: 'M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6zM9 12l2 2 4-4',
-  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  gear: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM10 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
   plus: 'M12 5v14M5 12h14',
   back: 'M15 5l-7 7 7 7',
@@ -49,12 +49,22 @@ const PATHS = {
   arrow: 'M5 12h14M13 6l6 6-6 6',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.500 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z',
   spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
+  // revamp
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  clip: 'M7 4h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 3h6v3H9z',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  cash: 'M5.5 6h13A2.5 2.5 0 0 1 21 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-8A2.5 2.5 0 0 1 5.5 6zM12 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  keyboard: 'M5 6h14a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 19 18H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 6zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8',
+  listen: 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7',
+  bubble: 'M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z',
+  tick: 'M5 12.5l4.5 4.5L19 7',
+  mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
 } as const;
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 20, className = '' }: { name: IconName; size?: number; className?: string }) {
+export function Icon({ name, size = 20, className = '', stroke = 1.8 }: { name: IconName; size?: number; className?: string; stroke?: number }) {
   return (
-    <svg aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`}>
+    <svg aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`}>
       <path d={PATHS[name]} />
     </svg>
   );
@@ -74,7 +84,24 @@ export function Field({ label, error, children }: { label: ReactNode; error?: bo
 /** The first letter (a whole syllable in Indian scripts). */
 export function Avatar({ name, size = 'h-10 w-10' }: { name: string; size?: string }) {
   const first = name.match(/\p{L}\p{M}*/u)?.[0] ?? '#';
-  return <span aria-hidden data-initial={first.toUpperCase()} className={`avatar grid ${size} shrink-0 place-items-center rounded-full bg-brand-50 font-semibold text-brand-700`} />;
+  return <span aria-hidden data-initial={first.toUpperCase()} className={`avatar grid ${size} shrink-0 place-items-center rounded-full bg-fill font-bold text-ink`} />;
 }
 
-export const Title = ({ children }: { children: ReactNode }) => <h2 className="mb-2 px-1 text-sm font-semibold text-muted">{children}</h2>;
+export const Title = ({ children }: { children: ReactNode }) => <h2 className="sec">{children}</h2>;
+
+/** The on/off switch: 52×32, ink when on. */
+export const Switch = ({ on }: { on: boolean }) => (
+  <span aria-hidden dir="ltr" className={`relative inline-block h-8 w-[52px] shrink-0 rounded-full transition ${on ? 'bg-ink' : 'bg-off'}`}>
+    <span className={`absolute top-[3px] h-[26px] w-[26px] rounded-full bg-white shadow-sm transition-all ${on ? 'left-[23px]' : 'left-[3px]'}`} />
+  </span>
+);
+
+/** A grouped list on a soft block, for Settings. */
+export function Group({ title, children }: { title?: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      {title && <h2 className="sec">{title}</h2>}
+      <div className="rounded-[22px] bg-fill px-4 [&>*:not(:last-child)]:border-b [&>*:not(:last-child)]:border-[#E9E9E6]">{children}</div>
+    </section>
+  );
+}

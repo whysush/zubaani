@@ -78,7 +78,7 @@ function PackRow({ id, title, help }: { id: PackId; title: React.ReactNode; help
 export function VoiceSettings() {
   const { lang } = useT();
   return (
-    <div className="card divide-y divide-line">
+    <div className="border-t border-line [&>li]:border-b [&>li]:border-line [&>li]:!px-0">
       {builtInSupported() && earsFor(lang).map((l) => <PackRow key={l} id={l} title={<><T k="voiceTitle" />: {langInfo(l).name}</>} help={<T k="voiceHelp" below />} />)}
       {builtInSupported() && (lang === 'hi' || lang === 'en') && <PackRow id="voice" title={<T k="naturalVoice" />} help={<T k="naturalHelp" below />} />}
       <div className="p-4 text-sm">

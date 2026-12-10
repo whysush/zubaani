@@ -41,6 +41,7 @@ export function TodayLine({ onCollect }: { onCollect: () => void }) {
 export function CollectView({ open }: { open: (customerId: string) => void }) {
   const shop = useShop();
   const { t, lang } = useT();
+  const a = useAssistantCtx();
   const [now] = useState(() => Date.now());
   const [sort, setSort] = useState<'days' | 'owes'>('days');
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -66,7 +67,7 @@ export function CollectView({ open }: { open: (customerId: string) => void }) {
     const x = list.find((y) => y.customer.id === id);
     const done = chosen.length - queue.length;
     return (
-      <div data-testid="remind-queue" className="card space-y-3 p-4">
+      <div data-testid="remind-queue" className="space-y-3 rounded-3xl bg-fill p-5">
         {x ? (
           <>
             <div className="text-sm text-muted">{done + 1} / {chosen.length}</div>
@@ -86,37 +87,35 @@ export function CollectView({ open }: { open: (customerId: string) => void }) {
   }
 
   return (
-    <div data-testid="collect" className="space-y-3">
-      <div className="rounded-2xl bg-brand-700 px-5 py-4 text-white">
-        <div className="text-sm text-white/80"><T k="total" soft="opacity-70" /></div>
-        <div className="text-3xl font-bold tabular-nums">{formatINR(list.reduce((s, x) => s + x.owes, 0))}</div>
-        <div className="text-sm text-white/80">{t('owedBy', { n: list.length })}</div>
+    <div data-testid="collect" className="space-y-5">
+      <div>
+        <div className="text-[15px] text-muted">{list.length} {list.length === 1 ? 'person owes' : 'people owe'} you · {sort === 'days' ? 'oldest first' : 'most first'} <button data-sort={sort === 'days' ? 'owes' : 'days'} onClick={() => setSort(sort === 'days' ? 'owes' : 'days')} className="ms-1 underline underline-offset-[3px]">{sort === 'days' ? 'Most first' : 'Oldest first'}</button></div>
+        <div className="amount mt-1">{formatINR(list.reduce((s, x) => s + x.owes, 0))}</div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="radiogroup" className="flex gap-1 rounded-lg border border-line bg-white p-1 text-sm">
-          {(['days', 'owes'] as const).map((k) => <button key={k} role="radio" aria-checked={sort === k} data-sort={k} onClick={() => setSort(k)} className={`min-h-[36px] rounded-md px-3 ${sort === k ? 'bg-ink text-white' : 'text-muted'}`}><T k={k === 'days' ? 'sortOldest' : 'sortMost'} soft="opacity-70" /></button>)}
-        </div>
-        <button className="btn min-h-[36px] max-w-full px-2 text-start text-sm text-muted" onClick={() => setPicked(picked.size === list.length ? new Set() : new Set(list.map((x) => x.customer.id)))}><span><T k={picked.size === list.length && list.length ? 'pickNone' : 'pickAll'} /></span></button>
-      </div>
-      {list.length === 0 ? <p className="card px-4 py-6 text-center text-sm text-muted"><T k="collectNone" /></p> : (
-        <ul className="card divide-y divide-line">
+      {list.length === 0 ? <p className="rounded-3xl bg-fill px-5 py-4 text-[15px] text-muted"><T k="collectNone" /></p> : (
+        <ul>
           {list.map((x) => (
-            <li key={x.customer.id} className="flex items-center">
-              <label className="grid h-14 w-12 shrink-0 cursor-pointer place-items-center"><input type="checkbox" data-pick={x.customer.id} checked={picked.has(x.customer.id)} onChange={() => toggle(x.customer.id)} className="h-5 w-5 accent-ink" aria-label={x.customer.name} /></label>
-              <button onClick={() => open(x.customer.id)} className="min-w-0 flex-1 py-2.5 text-start">
-                <span className="block break-words font-medium">{x.customer.name}</span>
-                <span className="block text-sm text-muted">{[placeText(x.customer, 'Flat'), t('daysOwed', { n: x.days })].filter(Boolean).join(' · ')}</span>
+            <li key={x.customer.id} data-pick-row={x.customer.id} className="border-b border-line py-5 last:border-0">
+              <button onClick={() => open(x.customer.id)} className="flex w-full items-start justify-between gap-3 text-start">
+                <span className="min-w-0">
+                  <span className="block break-words text-[18px]">{x.customer.name}</span>
+                  <span className={`block text-[15px] ${x.days >= 30 ? 'text-red-700' : 'text-muted'}`}>{[`${x.days} day${x.days === 1 ? '' : 's'}`, placeText(x.customer, 'Flat')].filter(Boolean).join(' · ')}</span>
+                </span>
+                <span className={`shrink-0 text-[20px] font-bold tabular-nums ${x.days >= 30 ? 'text-red-700' : ''}`}>{formatINR(x.owes)}</span>
               </button>
-              <span className={`shrink-0 pe-4 font-semibold tabular-nums ${x.days > 30 ? 'text-red-700' : ''}`}>{formatINR(x.owes)}</span>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button data-testid="remind-one" onClick={() => { setPicked(new Set([x.customer.id])); setQueue([x.customer.id]); setStage('send'); }} className="btn-main !min-h-[52px] !px-3 !text-[15px]"><Icon name="bubble" size={18} />{upi ? 'Remind with UPI' : 'Remind'}</button>
+                <button data-testid="mark-paid" onClick={() => a.raw({ kind: 'form', customerId: x.customer.id, type: 'record_payment', amount: x.owes, source: 'app', lang })} className="btn-soft !min-h-[52px] !text-[15px]">Mark paid</button>
+              </div>
             </li>
           ))}
         </ul>
       )}
       {stage === 'preview' && chosen.length > 0 && (
-        <div data-testid="remind-preview" className="card space-y-2 p-4">
+        <div data-testid="remind-preview" className="space-y-3 rounded-3xl bg-fill p-5">
           <div className="font-semibold">{t('remindAsk', { n: chosen.length, amt: formatINR(total) })}</div>
           <ul className="space-y-1 text-sm">{chosen.map((x) => <li key={x.customer.id}>{x.customer.name} · {formatINR(x.owes)}{!waNumber(x.customer.phone) && <span className="text-muted"> · {t('noPhone')}</span>}</li>)}</ul>
-          <pre className="whitespace-pre-wrap rounded-lg bg-canvas p-2 text-sm">{text(chosen[0].customer.id)}</pre>
+          <pre className="whitespace-pre-wrap rounded-2xl bg-white p-3 font-sans text-[15px]">{text(chosen[0].customer.id)}</pre>
           {!upi && <div className="text-sm text-muted"><T k="upiMissing" /></div>}
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-line" onClick={() => setStage('pick')}><span><T k="close" /></span></button>
@@ -124,7 +123,7 @@ export function CollectView({ open }: { open: (customerId: string) => void }) {
           </div>
         </div>
       )}
-      {stage === 'pick' && <button data-testid="remind" disabled={!chosen.length} onClick={() => setStage('preview')} className="btn-main w-full"><span>{t('sendReminders', { n: chosen.length })}</span></button>}
+      {stage === 'pick' && list.length > 1 && <button data-testid="remind" onClick={() => { setPicked(new Set(list.map((x) => x.customer.id))); setStage('preview'); }} className="min-h-[44px] text-[15px] text-muted underline underline-offset-[3px]">Remind all {list.length} at once</button>}
     </div>
   );
 }

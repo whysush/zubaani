@@ -54,7 +54,7 @@ export function DeliveriesView({ open }: { open: (customerId: string) => void })
             <span className="font-semibold">{g.label}</span>
             <span className="shrink-0 text-sm text-muted"><T k="dToday" />: <span className="tabular-nums">{g.done} / {g.due}</span></span>
           </h2>
-          <ul className="card divide-y divide-line">
+          <ul className="border-t border-line [&>li]:border-b [&>li]:border-line [&>li]:!px-0">
             {g.rows.slice(0, MAX_ROWS).map((r) => {
               const c = people.get(r.customerId)!;
               if (editing === r.key && r.sub) return <li key={r.key} className="p-1"><DeliveryForm sub={r.sub} close={() => setEditing(null)} /></li>;
