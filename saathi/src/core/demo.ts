@@ -2,7 +2,7 @@
 // Every date is counted from "now", so the sample always has something for today.
 import { Booking, Customer, Income, Job, LedgerEntry, ShopData, Subscription, Task } from './types';
 import { seedData } from './seed';
-import { TradeId, tradeOf } from './trades';
+import { bookingCfg, jobCfg, planCfg, TradeId, tradeOf } from './trades';
 
 const DAY = 86400000;
 const NAMES: Record<TradeId, string> = {
@@ -16,7 +16,9 @@ const PEOPLE = [
 ] as const;
 
 export function demoShop(trade: TradeId, settings: ShopData['settings'], now = Date.now()): ShopData {
-  const t = tradeOf(trade);
+  const t0 = tradeOf(trade);
+  // a business with no trade of its own still gets every part, in plain words
+  const t = { ...t0, job: t0.modules.includes('jobs') ? jobCfg(t0) : undefined, booking: t0.modules.includes('bookings') ? bookingCfg(t0) : undefined, plan: t0.modules.includes('plans') ? planCfg(t0) : undefined };
   const base: ShopData = trade === 'kirana' || trade === 'dairy' ? seedData(now) : { ...seedData(now), customers: [], ledger: [], subscriptions: [], products: [] };
   const at = (d: number, h = 0, m = 0) => { const x = new Date(now + d * DAY); x.setHours(h, m, 0, 0); return x.getTime(); };
   const customers: Customer[] = base.customers.length ? base.customers : PEOPLE.map(([name, nick], i) => ({ id: `d${i}`, name, aliases: [nick], createdAt: now - 60 * DAY, phone: undefined }));
@@ -45,7 +47,7 @@ export function demoShop(trade: TradeId, settings: ShopData['settings'], now = D
       } as Record<string, [string, number][]>)[trade]?.[i];
       const price = own ? own[1] : s.price || 500;
       const food = trade === 'tiffin' || trade === 'bakery';
-      if (food && i === 3) { due = 0; ago = 0; } // food is not left ready for days
+      if (food && (i === 3 || i === 0)) { due = 0; ago = 0; } // food is not left ready for days
       const taken = at(-ago, 10);
       jobs.push({
         id: id('j'), customerId: cid(c), title: own ? own[0] : s.name, price, advance: adv ? Math.min(adv, price / 2) : adv,

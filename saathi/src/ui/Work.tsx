@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { store, useShop } from '../store';
 import { Booking, Job } from '../core/types';
-import { has, Module, tradeOf } from '../core/trades';
+import { featuresOf, layoutOf, Module, tradeOf } from '../core/trades';
 import { clashes, dueOf, openJobs, planBill, readyMessage, readyStage, settleEffects, whenText } from '../core/work';
 import { useAssistantCtx } from '../useAssistant';
 import { formatINR } from '../core/numbers';
@@ -18,32 +18,34 @@ import { Icon } from './kit';
 export type WorkPart = Extract<Module, 'jobs' | 'bookings' | 'plans' | 'todo' | 'stock'>;
 const PARTS: WorkPart[] = ['bookings', 'jobs', 'plans', 'todo', 'stock'];
 
-export const partsOf = (tradeId?: string) => {
-  const t = tradeOf(tradeId as never);
-  return t.modules.filter((m): m is WorkPart => (PARTS as string[]).includes(m));
+/** The Work sections that are switched on, in the order that trade uses them most. */
+export const partsOf = (profile?: Parameters<typeof featuresOf>[0]) => {
+  const t = tradeOf(profile?.trade), on = featuresOf(profile) as string[];
+  const order = [...t.modules, ...PARTS].filter((m, i, a) => a.indexOf(m) === i);
+  return order.filter((m): m is WorkPart => (PARTS as string[]).includes(m) && on.includes(m));
 };
-export function partLabel(tradeId: string | undefined, p: WorkPart) {
-  const t = tradeOf(tradeId as never);
-  return { jobs: t.job?.many ?? 'Orders', bookings: t.booking?.many ?? 'Bookings', plans: t.plan?.many ?? 'Regulars', todo: 'To-do', stock: 'Stock' }[p];
+export function partLabel(profile: Parameters<typeof layoutOf>[0], p: WorkPart) {
+  const l = layoutOf(profile);
+  return { jobs: l.job?.many ?? 'Orders', bookings: l.booking?.many ?? 'Appointments', plans: l.plan?.many ?? 'Regular plans', todo: 'To-do', stock: 'Stock' }[p];
 }
 
 export function WorkTab({ part, setPart, open }: { part: WorkPart; setPart: (p: WorkPart) => void; open: (id: string) => void }) {
   const shop = useShop();
-  const parts = partsOf(shop.profile?.trade);
+  const parts = partsOf(shop.profile);
   const cur = parts.includes(part) ? part : parts[0];
   return (
     <div className="pb-6">
       <div role="tablist" className="no-scrollbar sticky top-0 z-10 flex gap-1.5 overflow-x-auto bg-white px-4 pb-3 pt-1">
         {parts.map((p) => (
           <button key={p} role="tab" data-part={p} aria-selected={cur === p} onClick={() => setPart(p)}
-            className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${cur === p ? 'bg-ink text-white' : 'bg-canvas text-ink'}`}>{partLabel(shop.profile?.trade, p)}</button>
+            className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${cur === p ? 'bg-ink text-white' : 'bg-canvas text-ink'}`}>{partLabel(shop.profile, p)}</button>
         ))}
       </div>
       {cur === 'jobs' && <Jobs open={open} />}
       {cur === 'bookings' && <Bookings open={open} />}
       {cur === 'plans' && (shop.profile?.trade === 'kirana' || shop.profile?.trade === 'dairy' ? <div className="px-4"><DeliveriesView open={open} /></div> : <PlansView open={open} />)}
       {cur === 'todo' && <TodoTab />}
-      {cur === 'stock' && <div className="space-y-4 p-4"><StockSection />{has(tradeOf(shop.profile?.trade), 'stock') && <FestivalSection />}</div>}
+      {cur === 'stock' && <div className="space-y-4 p-4"><StockSection /><FestivalSection /></div>}
     </div>
   );
 }
@@ -56,11 +58,11 @@ const hm = (at: number) => new Date(at).toLocaleTimeString('en-IN', { hour: 'num
 
 function Jobs({ open }: { open: (id: string) => void }) {
   const shop = useShop();
-  const trade = tradeOf(shop.profile?.trade);
+  const l = layoutOf(shop.profile), trade = l.trade, job = l.job ?? layoutOf({ ...shop.profile, features: ['jobs'] }).job!;
   const [stage, setStage] = useState<number | 'all' | 'done'>('all');
   const [adding, setAdding] = useState(false);
   const jobs = openJobs(shop);
-  const stages = trade.job?.stages ?? ['Received', 'In progress', 'Ready', 'Delivered'];
+  const stages = job.stages;
   const shown = stage === 'done'
     ? (shop.jobs ?? []).filter((j) => j.status === 'done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0)).slice(0, 30)
     : jobs.filter((j) => stage === 'all' || j.stage === stage).sort((a, b) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity));
@@ -76,8 +78,8 @@ function Jobs({ open }: { open: (id: string) => void }) {
           );
         })}
       </div>
-      {adding ? <JobForm done={() => setAdding(false)} /> : <button data-testid="add-job" onClick={() => setAdding(true)} className="btn-line w-full"><Icon name="plus" size={18} />New {trade.job?.one.toLowerCase() ?? 'order'}</button>}
-      {shown.length === 0 && <Empty text={stage === 'done' ? 'Nothing handed over yet.' : `No ${trade.job?.many.toLowerCase() ?? 'orders'} here. Say: “${trade.examples.find((e) => /\d/.test(e)) ?? trade.examples[0]}”`} />}
+      {adding ? <JobForm done={() => setAdding(false)} /> : <button data-testid="add-job" onClick={() => setAdding(true)} className="btn-line w-full"><Icon name="plus" size={18} />New {job.one.toLowerCase()}</button>}
+      {shown.length === 0 && <Empty text={stage === 'done' ? 'Nothing handed over yet.' : `No ${job.many.toLowerCase()} here. Say: “${trade.examples.find((e) => /\d/.test(e)) ?? trade.examples[0]}”`} />}
       <ul className="space-y-2">{shown.map((j) => <JobCard key={j.id} j={j} open={open} />)}</ul>
     </div>
   );
@@ -152,6 +154,7 @@ export function SettleSheet({ title, due, onPick, close }: { title: string; due:
 function JobForm({ done }: { done: () => void }) {
   const shop = useShop();
   const trade = tradeOf(shop.profile?.trade);
+  const cfg = layoutOf({ ...shop.profile, features: ['jobs'] }).job!;
   const [v, setV] = useState({ who: '', title: '', price: '', advance: '', due: '' });
   const price = Number(v.price) || undefined, advance = Number(v.advance) || undefined;
   const bad = !!(price && advance && advance > price);
@@ -161,7 +164,7 @@ function JobForm({ done }: { done: () => void }) {
     const effects = [];
     let cid = m.status === 'resolved' ? m.item.id : '';
     if (!cid) { cid = newId('c'); effects.push({ type: 'customer' as const, customer: { id: cid, name: v.who.trim(), aliases: [], createdAt: now } }); }
-    const job: Job = { id: newId('j'), customerId: cid, title: v.title.trim(), price, advance, dueAt: v.due ? new Date(v.due).getTime() : undefined, hasTime: v.due.includes('T'), stages: trade.job?.stages ?? ['Received', 'In progress', 'Ready', 'Delivered'], stage: 0, log: [{ stage: 0, at: now }], status: 'open', createdAt: now, source: 'app', key: newId('k') };
+    const job: Job = { id: newId('j'), customerId: cid, title: v.title.trim(), price, advance, dueAt: v.due ? new Date(v.due).getTime() : undefined, hasTime: v.due.includes('T'), stages: cfg.stages, stage: 0, log: [{ stage: 0, at: now }], status: 'open', createdAt: now, source: 'app', key: newId('k') };
     effects.push({ type: 'job' as const, job });
     if (advance) effects.push({ type: 'income' as const, income: { id: newId('i'), at: now, amount: advance, what: `Advance: ${job.title}`, customerId: cid, jobId: job.id, mode: 'cash' as const, source: 'app' as const } });
     store.apply(effects);
@@ -169,7 +172,7 @@ function JobForm({ done }: { done: () => void }) {
   };
   return (
     <form data-testid="job-form" className="space-y-2 rounded-2xl border border-line p-3" onSubmit={(e) => { e.preventDefault(); if (v.who.trim() && v.title.trim() && !bad) save(); }}>
-      <div className="font-semibold">New {trade.job?.one.toLowerCase() ?? 'order'}</div>
+      <div className="font-semibold">New {cfg.one.toLowerCase()}</div>
       <input list="people" aria-label="Customer" placeholder="Customer name" value={v.who} onChange={(e) => setV({ ...v, who: e.target.value })} className="field" />
       <datalist id="people">{shop.customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
       <input aria-label="What" placeholder={`What: ${trade.services[0]?.name ?? 'item'}`} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} className="field" />
@@ -189,6 +192,7 @@ function JobForm({ done }: { done: () => void }) {
 function Bookings({ open }: { open: (id: string) => void }) {
   const shop = useShop();
   const trade = tradeOf(shop.profile?.trade);
+  const booking = layoutOf({ ...shop.profile, features: ['bookings'] }).booking!;
   const [day, setDay] = useState(0);
   const [adding, setAdding] = useState(false);
   const start = useMemo(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }, []);
@@ -209,7 +213,7 @@ function Bookings({ open }: { open: (id: string) => void }) {
           );
         })}
       </div>
-      {adding ? <BookingForm day={from} done={() => setAdding(false)} /> : <button data-testid="add-booking" onClick={() => setAdding(true)} className="btn-line w-full"><Icon name="plus" size={18} />New {trade.booking?.one.toLowerCase() ?? 'booking'}</button>}
+      {adding ? <BookingForm day={from} done={() => setAdding(false)} /> : <button data-testid="add-booking" onClick={() => setAdding(true)} className="btn-line w-full"><Icon name="plus" size={18} />New {booking.one.toLowerCase()}</button>}
       {list.length === 0 && <Empty text={`Nothing booked ${day === 0 ? 'today' : `for ${dateShort(from)}`}. Say: “${trade.examples.find((e) => /baje|am|pm/.test(e)) ?? 'Priya kal 4 baje'}”`} />}
       <ul className="space-y-2">{list.map((b) => <BookingCard key={b.id} b={b} open={open} />)}</ul>
       {list.length > 0 && gaps.length > 0 && <div className="text-sm text-muted">Free: {gaps.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(', ')}</div>}
@@ -265,12 +269,13 @@ export function BookingCard({ b, open, compact = false }: { b: Booking; open?: (
 function BookingForm({ day, done }: { day: number; done: () => void }) {
   const shop = useShop();
   const trade = tradeOf(shop.profile?.trade);
+  const booking = layoutOf({ ...shop.profile, features: ['bookings'] }).booking!;
   const list = shop.profile?.services?.length ? shop.profile.services : trade.services;
   const local = (at: number) => { const d = new Date(at - new Date(at).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
   const [v, setV] = useState({ who: '', service: list.find((s) => s.minutes)?.name ?? '', at: local(Math.max(day + 10 * 3600000, Math.ceil(Date.now() / 1800000) * 1800000)) });
   const svc = list.find((s) => s.name === v.service);
   const at = new Date(v.at).getTime();
-  const minutes = svc?.minutes ?? trade.booking?.minutes ?? 30;
+  const minutes = svc?.minutes ?? booking.minutes;
   const clash = clashes(shop.bookings ?? [], at, minutes)[0];
   const save = () => {
     const now = Date.now();
@@ -278,13 +283,13 @@ function BookingForm({ day, done }: { day: number; done: () => void }) {
     const effects = [];
     let cid = m.status === 'resolved' ? m.item.id : '';
     if (!cid) { cid = newId('c'); effects.push({ type: 'customer' as const, customer: { id: cid, name: v.who.trim(), aliases: [], createdAt: now } }); }
-    effects.push({ type: 'booking' as const, booking: { id: newId('b'), customerId: cid, service: v.service.trim() || trade.booking?.one || 'Booking', at, minutes, price: svc?.price || undefined, status: 'booked' as const, createdAt: now, source: 'app' as const, key: newId('k') } });
+    effects.push({ type: 'booking' as const, booking: { id: newId('b'), customerId: cid, service: v.service.trim() || booking.one, at, minutes, price: svc?.price || undefined, status: 'booked' as const, createdAt: now, source: 'app' as const, key: newId('k') } });
     store.apply(effects);
     done();
   };
   return (
     <form data-testid="booking-form" className="space-y-2 rounded-2xl border border-line p-3" onSubmit={(e) => { e.preventDefault(); if (v.who.trim() && at) save(); }}>
-      <div className="font-semibold">New {trade.booking?.one.toLowerCase() ?? 'booking'}</div>
+      <div className="font-semibold">New {booking.one.toLowerCase()}</div>
       <input list="people2" aria-label="Name" placeholder="Name" value={v.who} onChange={(e) => setV({ ...v, who: e.target.value })} className="field" />
       <datalist id="people2">{shop.customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
       <input list="services" aria-label="Service" placeholder="Service" value={v.service} onChange={(e) => setV({ ...v, service: e.target.value })} className="field" />
@@ -317,7 +322,7 @@ export function PlansView({ open }: { open: (id: string) => void }) {
         <div className="text-sm text-muted">{plans.length} active · not yet billed this month</div>
         <div className="text-2xl font-bold tabular-nums">{formatINR(total)}</div>
       </div>
-      {plans.length === 0 && <Empty text={`No ${trade.plan?.many.toLowerCase() ?? 'plans'} yet. Say: “${trade.examples.find((e) => /roz|har mahine/.test(e)) ?? 'Neha roz lunch tiffin 90 rupay'}”`} />}
+      {plans.length === 0 && <Empty text={`No ${(layoutOf(shop.profile).plan?.many ?? 'regular plans').toLowerCase()} yet. Say: “${trade.examples.find((e) => /roz|har mahine/.test(e)) ?? 'Neha roz lunch tiffin 90 rupay'}”`} />}
       <ul className="space-y-2">
         {plans.map((s) => {
           const c = shop.customers.find((x) => x.id === s.customerId);

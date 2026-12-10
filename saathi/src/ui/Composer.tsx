@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useAssistantCtx } from '../useAssistant';
 import { useShop } from '../store';
-import { tradeOf } from '../core/trades';
+import { examplesFor } from '../core/trades';
 import { Source } from '../core/types';
 import { MicButton } from './Assistant';
 import { Icon } from './kit';
@@ -16,7 +16,6 @@ export function Composer({ source = 'app' }: { source?: Source }) {
   const ref = useRef<HTMLInputElement>(null);
   const timer = useRef<number>();
   const prevLen = useRef(0);
-  const trade = tradeOf(shop.profile?.trade);
   const listening = a.listenWindowUntil > Date.now();
   const yesNo = !!a.reply?.chips?.some((c) => c.kind === 'yes');
 
@@ -41,7 +40,7 @@ export function Composer({ source = 'app' }: { source?: Source }) {
     window.clearTimeout(timer.current);
     if (looks && shop.settings.autoSendFlow) timer.current = window.setTimeout(() => submit(value), 900);
   };
-  const hint = a.mic.listening ? 'Listening… tap the mic to stop' : yesNo && (listening || a.reply) ? 'Say “haan” or “nahi”, or tap' : dictated && shop.settings.autoSendFlow ? 'Sending…' : `Speak or type: “${trade.examples[0]}”`;
+  const hint = a.mic.listening ? 'Listening… tap the mic to stop' : yesNo && (listening || a.reply) ? 'Say “haan” or “nahi”, or tap' : dictated && shop.settings.autoSendFlow ? 'Sending…' : `Speak or type: “${examplesFor(shop.profile)[0]}”`;
   return (
     <form data-testid="composer" onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex items-center gap-2 px-3 pb-2 pt-2">
       <div className={`flex min-w-0 flex-1 items-center rounded-full border bg-white ps-4 transition focus-within:border-ink ${dictated || listening ? 'border-ink' : 'border-line'}`}>

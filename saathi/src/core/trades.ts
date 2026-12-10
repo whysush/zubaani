@@ -79,7 +79,7 @@ export const TRADES: Trade[] = [
     booking: { one: 'Fitting', many: 'Fittings', minutes: 20, words: words('fitting trial measurement naap appointment aayegi aayega') },
     services: [{ name: 'Blouse', price: 450 }, { name: 'Salwar suit', price: 800 }, { name: 'Kurta', price: 500 }, { name: 'Alteration', price: 150 }, { name: 'Lehenga', price: 3000 }],
     examples: ['Kavita ka blouse 450 advance 200 Monday tak', 'Meena ka suit ready', 'Priya ka blouse de diya', 'Farah Saturday 5 baje fitting'],
-    detect: words('tailor darzi darji boutique silai stitching blouse alteration'),
+    detect: words('tailor tailoring darzi darji boutique silai stitching blouse blouses alteration'),
   },
   {
     id: 'tuition', name: 'Tuition / coaching / classes', short: 'Tuition', hi: 'Tuition / coaching', icon: 'cap',
@@ -130,14 +130,11 @@ export const TRADES: Trade[] = [
     booking: { one: 'Session', many: 'Sessions', minutes: 60, words: words('session training class trial aayega aayegi') },
     services: [{ name: 'Monthly membership', price: 1000 }, { name: 'Personal training', price: 500, minutes: 60 }],
     examples: ['Neha ki membership 1000 har mahine', 'Sunita kal subah 7 baje training session', 'Priya ki membership ka bill', 'kis kis ki fees baaki hai'],
-    detect: words('gym yoga fitness dance studio trainer zumba workout'),
+    detect: words('gym yoga fitness dance trainer zumba workout'),
   },
   {
     id: 'other', name: 'Any other business', short: 'My business', hi: 'Koi aur kaam', icon: 'grid',
     person: ['Customer', 'Customers'], modules: ['today', 'jobs', 'bookings', 'plans', 'khata', 'todo', 'stock'],
-    job: { one: 'Order', many: 'Orders', stages: STAGES, words: words('order job kaam') },
-    booking: { one: 'Appointment', many: 'Appointments', minutes: 30, words: words('appointment booking book slot visit meeting aayega aayegi') },
-    plan: { one: 'Regular', many: 'Regulars', unit: 'unit' },
     services: [],
     examples: ['Rohan 500 udhaar', 'Farah ka order 1200 Friday tak', 'Neha kal 4 baje appointment', 'Kal bank jaana hai'],
     detect: [],
@@ -170,4 +167,96 @@ export function findService(list: Service[], words: string[]): Service | undefin
     const n = tokenize(s.name).map((x) => x.n).filter((x) => !/^\d/.test(x));
     return n.length > 0 && said.includes(' ' + n.join(' ') + ' ');
   });
+}
+
+// ---------------------------------------------------------------- features the owner picks
+// The app is one general app. The owner describes the business in their own words; the
+// phone suggests which parts to switch on, with the reason, and the owner decides.
+
+export type Feature = 'money' | 'khata' | 'todo' | 'jobs' | 'bookings' | 'plans' | 'stock' | 'brief';
+
+export const FEATURES: { id: Feature; name: string; hi: string; what: string; always?: boolean }[] = [
+  { id: 'money', name: "Today's money", hi: 'Aaj ki kamai', what: 'Cash and UPI that came in, today and this week', always: true },
+  { id: 'khata', name: 'Khata (udhaar)', hi: 'Udhaar khata', what: 'Who owes what, WhatsApp reminders, UPI QR codes' },
+  { id: 'todo', name: 'To-do and reminders', hi: 'Kaam aur yaad', what: 'Tasks with a time, repeats, alerts', always: true },
+  { id: 'jobs', name: 'Orders', hi: 'Order', what: 'Work taken in and handed back: stages, due date, advance' },
+  { id: 'bookings', name: 'Appointments', hi: 'Appointment', what: 'Bookings by time, clash warning, came or did not come' },
+  { id: 'plans', name: 'Regular plans', hi: 'Roz / mahine ka plan', what: 'Daily or monthly service, days off, the monthly bill' },
+  { id: 'stock', name: 'Stock and buying list', hi: 'Saman aur kharid', what: 'What to buy, from whom, and what was spent' },
+  { id: 'brief', name: 'Day summary and alerts', hi: 'Din ka haal', what: 'The day read aloud, and what needs attention', always: true },
+];
+
+const CUES: Record<Exclude<Feature, 'money' | 'todo' | 'brief'>, string> = {
+  khata: 'udhaar udhar credit baaki baki khata hisaab regular regulars later baad pay monthly regular customers',
+  jobs: 'order orders stitching stitch silai tailor tailoring blouse blouses suit suits advance repair repairing service servicing cake cakes bakery kapde clothes laundry press dry clean ironing catering party bulk making banate banati deliver',
+  bookings: 'appointment appointments booking bookings client clients salon parlour parlor class classes visit visits fitting fittings session sessions slot slots patient patients trial demo',
+  plans: 'tiffin monthly mahina mahine fees fee membership milk doodh newspaper akhbaar daily roz subscription subscriptions plan plans mess dabba',
+  stock: 'stock saman maal supplier suppliers inventory shop dukaan dukan kirana grocery store wholesale buy kharid raw material',
+};
+
+export interface Suggestion { feature: Feature; on: boolean; reason: string }
+
+/** Which parts to switch on, from what the owner wrote. Every suggestion says why. */
+export function suggest(description: string): { trade: TradeId; suggestions: Suggestion[] } {
+  const toks = tokenize(description).map((t) => t.n);
+  const joined = ' ' + toks.join(' ') + ' ';
+  const trade = detectTrade(description) ?? 'other';
+  const t = tradeOf(trade);
+  const said = (cues: string) => {
+    for (const w of cues.split(' ')) { const n = tokenize(w).map((x) => x.n).join(' '); if (n && joined.includes(` ${n} `)) return w; }
+    return null;
+  };
+  const tradeHas = (f: Feature) => trade !== 'other' && (t.modules as string[]).includes(f);
+  const suggestions = FEATURES.map(({ id, always }): Suggestion => {
+    if (always) return { feature: id, on: true, reason: 'Useful for every business' };
+    const w = said(CUES[id as keyof typeof CUES]);
+    if (w) return { feature: id, on: true, reason: `You wrote “${w}”` };
+    if (tradeHas(id)) return { feature: id, on: true, reason: `Usual for a ${t.short.toLowerCase()}` };
+    if (id === 'khata') return { feature: id, on: true, reason: 'Most small businesses give some credit' };
+    return { feature: id, on: false, reason: 'Not mentioned. Switch it on if you need it' };
+  });
+  return { trade, suggestions };
+}
+
+/** The parts that are switched on: the owner's choice, or (older books, samples) the trade's. */
+export function featuresOf(p: { trade?: TradeId; features?: Feature[] } | undefined): Feature[] {
+  if (p?.features) return p.features;
+  const t = tradeOf(p?.trade);
+  return ['money', 'todo', 'brief', ...(t.modules.filter((m) => m !== 'today') as Feature[])];
+}
+export const isOn = (p: { trade?: TradeId; features?: Feature[] } | undefined, f: Feature) => featuresOf(p).includes(f);
+
+/** Settings when a part is on but the trade has none of its own: plain, general words. */
+const ALL_JOB_WORDS = [...new Set(TRADES.flatMap((t) => t.job?.words ?? []).filter((w) => !['phone', 'call', 'service', 'kaam', 'fan', 'tv'].includes(w)))];
+const ALL_BOOKING_WORDS = [...new Set(TRADES.flatMap((t) => t.booking?.words ?? []).filter((w) => !['jaana', 'jana', 'aana', 'ghar', 'check', 'service'].includes(w)))];
+export function jobCfg(t: Trade): NonNullable<Trade['job']> {
+  return t.job ?? { one: 'Order', many: 'Orders', stages: STAGES, words: ALL_JOB_WORDS };
+}
+export function bookingCfg(t: Trade): NonNullable<Trade['booking']> {
+  return t.booking ?? { one: 'Appointment', many: 'Appointments', minutes: 30, words: ALL_BOOKING_WORDS };
+}
+export function planCfg(t: Trade): NonNullable<Trade['plan']> {
+  return t.plan ?? { one: 'Plan', many: 'Regular plans', unit: 'day' };
+}
+
+/** Everything a screen needs to know about what is switched on, with the words to use. */
+export function layoutOf(p: { trade?: TradeId; features?: Feature[]; stages?: string[] } | undefined) {
+  const trade = tradeOf(p?.trade);
+  const on = (f: Feature) => isOn(p, f);
+  const job = on('jobs') ? { ...jobCfg(trade), stages: p?.stages?.length ? p.stages : jobCfg(trade).stages } : undefined;
+  return { trade, on, job, booking: on('bookings') ? bookingCfg(trade) : undefined, plan: on('plans') ? planCfg(trade) : undefined };
+}
+
+/** Example sentences for the parts that are switched on (a known trade's own, else general ones). */
+export function examplesFor(p: Parameters<typeof featuresOf>[0]): string[] {
+  const t = tradeOf(p?.trade);
+  if (t.id !== 'other' && !p?.features) return t.examples;
+  const on = featuresOf(p);
+  const general: [Feature, string][] = [
+    ['khata', 'Rohan 500 udhaar'], ['khata', 'Rohan ne 200 diye'], ['jobs', 'Farah ka order 1200 Friday tak advance 500'], ['jobs', 'Meena ka order ready'],
+    ['bookings', 'Neha kal 4 baje appointment'], ['plans', 'Neha roz tiffin 90 rupay'], ['plans', 'Neha ki fees 1500 har mahine'], ['todo', 'Kal 11 baje bank jaana hai'],
+    ['stock', 'Kal 5 kg cheeni lani hai'], ['khata', 'kis kis ke paise baaki hain'], ['brief', 'aaj kya hai'],
+  ];
+  const own = t.id !== 'other' ? t.examples : [];
+  return [...new Set([...own, ...general.filter(([f]) => on.includes(f)).map(([, e]) => e)])].slice(0, 6);
 }

@@ -13,7 +13,8 @@ import { MoneyTab } from './ui/Money';
 import { Composer } from './ui/Composer';
 import { store, useShop } from './store';
 import { native } from './voice/native';
-import { TRADES, TradeId, tradeOf } from './core/trades';
+import { examplesFor, featuresOf, layoutOf, suggest, TRADES, TradeId, tradeOf } from './core/trades';
+import { FeaturePicker } from './ui/Setup';
 import { formatINR } from './core/numbers';
 
 type Tab = 'today' | 'work' | 'people' | 'money';
@@ -73,7 +74,7 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
   const shop = useShop();
   const a = useAssistantCtx();
   const trade = tradeOf(shop.profile?.trade);
-  const parts = partsOf(shop.profile?.trade);
+  const parts = partsOf(shop.profile);
   const work = part && parts.includes(part) ? part : parts[0];
   const [today] = useState(() => new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }));
   const busy = !!a.reply || a.mic.listening || a.mic.thinking || a.voiceSetup || !!a.undo;
@@ -108,9 +109,9 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
         {busy && <div className="max-h-[52vh] overflow-y-auto pb-1"><AssistantCard source="app" /><LevelMeter /><VoiceSetup /></div>}
         <Composer />
       </div>
-      <nav className="grid grid-cols-4 border-t border-line bg-white pb-1 text-[12px]">
-        {([['today', 'sun', 'Today', 'Aaj'], ['work', 'briefcase', 'Work', 'Kaam'], ['people', 'users', trade.person[1], 'Log'], ['money', 'wallet', 'Money', 'Paisa']] as [Tab, IconName, string, string][]).map(([k, icon, l, hi]) => (
-          <button key={k} data-tab={k} onClick={() => go(k)} aria-current={tab === k && !settings && !customer ? 'page' : undefined} className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 ${tab === k ? 'font-semibold text-ink' : 'text-muted'}`}>
+      <nav className="flex border-t border-line bg-white pb-1 text-[12px]">
+        {([['today', 'sun', 'Today', 'Aaj'], ['work', 'briefcase', 'Work', 'Kaam'], ['people', 'users', trade.person[1], 'Log'], ['money', 'wallet', 'Money', 'Paisa']] as [Tab, IconName, string, string][]).filter(([k]) => k !== 'money' || featuresOf(shop.profile).some((f) => f === 'money' || f === 'khata')).filter(([k]) => k !== 'work' || parts.length > 0).map(([k, icon, l, hi]) => (
+          <button key={k} data-tab={k} onClick={() => go(k)} aria-current={tab === k && !settings && !customer ? 'page' : undefined} className={`flex min-h-[58px] flex-1 flex-col items-center justify-center gap-0.5 ${tab === k ? 'font-semibold text-ink' : 'text-muted'}`}>
             <span className={`grid h-7 w-12 place-items-center rounded-full ${tab === k ? 'bg-ink text-white' : ''}`}><Icon name={icon} size={19} /></span>
             <span className="leading-tight">{l}{shop.settings.lang === 'hi' && <span className="font-normal opacity-70"> · {hi}</span>}</span>
           </button>
@@ -138,22 +139,39 @@ function CustomerWork({ id }: { id: string }) {
 
 function SettingsScreen() {
   const shop = useShop();
-  const [name, setName] = useState(shop.profile?.name ?? '');
+  const p = shop.profile;
+  const [v, setV] = useState({ owner: p?.owner ?? '', name: p?.name ?? '', description: p?.description ?? '', phone: p?.phone ?? '', stages: (p?.stages ?? []).join(', ') });
+  const [fresh, setFresh] = useState<ReturnType<typeof suggest> | null>(null);
+  const save = (change: Parameters<typeof store.setProfile>[0]) => store.setProfile(change);
   return (
     <div>
       <div className="space-y-3 p-4">
-        <div className="rounded-2xl border border-line p-4">
-          <h2 className="mb-3 font-semibold">Business</h2>
-          <label className="mb-3 block text-sm text-muted">Name
-            <input data-testid="set-name" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} onBlur={() => store.setProfile({ name: name.trim() || undefined })} className="field mt-1" />
+        <section className="space-y-3 rounded-2xl border border-line p-4">
+          <h2 className="font-semibold">Business</h2>
+          <label className="block text-sm text-muted">Your name<input data-testid="set-owner" value={v.owner} maxLength={40} onChange={(e) => setV({ ...v, owner: e.target.value })} onBlur={() => save({ owner: v.owner.trim() || undefined })} className="field mt-1" /></label>
+          <label className="block text-sm text-muted">Business name<input data-testid="set-name" value={v.name} maxLength={50} onChange={(e) => setV({ ...v, name: e.target.value })} onBlur={() => { save({ name: v.name.trim() || undefined }); store.update((s) => ({ ...s, settings: { ...s.settings, shopName: v.name.trim() || s.settings.shopName } })); }} className="field mt-1" /></label>
+          <label className="block text-sm text-muted">Your WhatsApp number<input type="tel" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} onBlur={() => save({ phone: v.phone.trim() || undefined })} className="field mt-1" /></label>
+          <label className="block text-sm text-muted">What the business does
+            <textarea data-testid="set-describe" rows={3} value={v.description} maxLength={400} onChange={(e) => setV({ ...v, description: e.target.value })} onBlur={() => save({ description: v.description.trim() || undefined })} className="field mt-1 resize-none" />
           </label>
-          <label className="block text-sm text-muted">What you do
-            <select data-testid="set-trade" value={shop.profile?.trade} onChange={(e) => store.setProfile({ trade: e.target.value as TradeId })} className="field mt-1">
-              {TRADES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </label>
-          <p className="mt-2 text-xs text-muted">Changing this changes the screens and words. Your customers, money, orders and bookings stay.</p>
-        </div>
+          <button data-testid="suggest-again" onClick={() => { const r = suggest(v.description); setFresh(r); save({ description: v.description.trim() || undefined, trade: r.trade }); }} className="btn-line w-full text-sm"><Icon name="spark" size={16} />Suggest features again</button>
+        </section>
+        <section className="space-y-3 rounded-2xl border border-line p-4">
+          <h2 className="font-semibold">Layout: what the app shows</h2>
+          {fresh && <p className="text-sm">Suggestions updated from your description. Nothing changes until you switch it.</p>}
+          <FeaturePicker suggestions={fresh?.suggestions} value={featuresOf(p)} onChange={(f) => save({ features: f })} />
+          {featuresOf(p).includes('jobs') && (
+            <label className="block text-sm text-muted">Order stages, in order (the last one closes it)
+              <input data-testid="set-stages" value={v.stages} placeholder={layoutOf(p).job?.stages.join(', ')} onChange={(e) => setV({ ...v, stages: e.target.value })}
+                onBlur={() => { const st = v.stages.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6); save({ stages: st.length >= 2 ? st : undefined }); }} className="field mt-1" />
+            </label>
+          )}
+        </section>
+        <section className="rounded-2xl border border-line p-4">
+          <h2 className="mb-1 font-semibold">Start again</h2>
+          <p className="mb-3 text-sm text-muted">Go back to the welcome screen. Your data stays unless you also clear it below.</p>
+          <button onClick={() => save({ setUp: false })} className="btn-line w-full text-sm">Open the setup again</button>
+        </section>
       </div>
       <SettingsTab />
     </div>
@@ -179,10 +197,11 @@ function SidePanel({ onPick }: { onPick: () => void }) {
       <div>
         <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-muted"><span className="grid h-7 w-7 place-items-center rounded-lg bg-ink text-white"><Icon name="spark" size={16} /></span>ZUBAANI SAATHI</div>
         <h1 className="mt-3 text-3xl font-bold leading-tight">One voice assistant for any small business.</h1>
-        <p className="mt-2 text-muted">A salon, a tiffin service, a laundry, a tailor, a tuition teacher and a kirana store all run on the same things: people, money, work and time. Say it once, in your language. Saathi files it in the right place, and always reads it back before saving.</p>
+        <p className="mt-2 text-muted">A salon, a tiffin service, a laundry, a tailor, a tuition teacher and a kirana store all run on the same things: people, money, work and time. Describe your business in a sentence and Saathi suggests the parts you need. Then say things in your language: it files them in the right place, and always reads them back before saving.</p>
+        <button data-testid="own-setup" onClick={() => { if (!shop.profile?.setUp || confirm('Set up your own business? The sample data stays until you clear it in Settings.')) { a.dismiss(); store.setProfile({ setUp: false }); } }} className="btn-main mt-4">Set up my own business</button>
       </div>
       <div>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Try a business</h2>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Or try an example business</h2>
         <div className="grid grid-cols-3 gap-2">
           {TRADES.filter((t) => t.id !== 'other').map((t) => (
             <button key={t.id} data-demo={t.id} onClick={() => pick(t.id)} className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-start text-sm ${shop.profile?.trade === t.id && shop.profile.setUp ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>
@@ -195,7 +214,7 @@ function SidePanel({ onPick }: { onPick: () => void }) {
         <div>
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Say these ({trade.short})</h2>
           <ul className="space-y-1.5">
-            {[...trade.examples, 'aaj kya hai'].map((e) => (
+            {[...new Set([...examplesFor(shop.profile), 'aaj kya hai'])].map((e) => (
               <li key={e} className="flex items-center gap-2 rounded-xl border border-line bg-white py-1.5 pe-1.5 ps-3">
                 <span className="flex-1 text-[15px]">eg. {e}</span>
                 <button onClick={() => a.send(e, 'app', undefined, 'tap')} className="btn-line min-h-[34px] px-3 py-1 text-sm">Try</button>

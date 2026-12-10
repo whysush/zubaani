@@ -20,7 +20,20 @@ Existing apps cover one of these, need typing, and assume English. The owner's h
 
 ## What Saathi does
 
-Pick your trade, or type "I run a tiffin service", and the app reshapes itself: its words, its screens, its examples and its daily summary.
+### Set up in a minute, your way
+
+1. **About you:** your name, the business name, and your language.
+2. **What you do,** in your own words. You can type it or say it with the keyboard's mic, e.g. "Tiffin service, 30 customers take lunch daily, I bill them monthly."
+3. **Payments and WhatsApp,** both optional:
+   - **UPI ID:** for payment QR codes and links in reminders.
+   - **Your WhatsApp number:** so you can send yourself the day's summary.
+4. **Your app.** Saathi reads the description on the phone and suggests which parts to switch on, with the reason for each ("You wrote *monthly*, so Regular plans"). You switch any on or off.
+
+The eight parts are Today's money, Khata (udhaar), To-do and reminders, Orders, Appointments, Regular plans, Stock and buying list, and Day summary and alerts. All of them can be changed later in **Settings → Layout**, as can the names of the order stages.
+
+There is one app and one screen layout for everyone; only the parts you use are shown. Anyone who wants to look first can open a sample business: a salon, a tiffin service, a tailor and nine more.
+
+Some examples of what you can say, by kind of business:
 
 | Trade | What you say | What Saathi does |
 |---|---|---|
@@ -82,7 +95,7 @@ speech (on device) ─► text ─► work.ts ── orders, bookings, plans, bi
 
 | File | What it holds |
 |---|---|
-| `src/core/trades.ts` | The 12 trades: words, modules, order stages, price list, examples, and detection from a sentence |
+| `src/core/trades.ts` | The eight parts and the suggestions made from a description; the sample trades' words, order stages, price lists and examples |
 | `src/core/work.ts` | Orders, bookings, plans, bills, the day summary, nudges, and the dialogue around them |
 | `src/core/demo.ts` | A sample book per trade, dated from "now", so every trade can be tried in one tap |
 | `src/ui/` | Today, Work, Money, Setup, and the bottom bar for talking or typing |
@@ -111,4 +124,5 @@ npm run build:saathi        # saathi/dist
 
 - The order, booking and plan sentences are understood in English and Hinglish. Khata, payments and to-dos work in all 12 languages, as in Zubaani. New screen text is in English, with Hindi beside it.
 - The trade's price list is a starting point. Editing it on screen is not built yet.
-- WhatsApp messages open WhatsApp with the text filled in. The owner presses send; nothing is sent automatically.
+- WhatsApp messages open WhatsApp with the text filled in. The owner presses send; nothing is sent automatically. That needs Meta's paid Business API, which Saathi does not use.
+- The suggestions come from the words in the description, matched on the phone. They are not from an online AI model, so nothing is uploaded, but they will not understand an unusual description. That is why every suggestion shows its reason and can be switched.

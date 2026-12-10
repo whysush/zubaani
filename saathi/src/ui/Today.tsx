@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useShop } from '../store';
 import { brief, dayOf, Nudge, readyMessage } from '../core/work';
-import { has, tradeOf } from '../core/trades';
+import { examplesFor, layoutOf } from '../core/trades';
 import { formatINR } from '../core/numbers';
 import { speak } from '../voice/speak';
 import { openWhatsApp } from '../statement';
@@ -19,36 +19,39 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
   const a = useAssistantCtx();
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(i); }, []);
-  const trade = tradeOf(shop.profile?.trade);
+  const l = layoutOf(shop.profile), trade = l.trade;
   const day = useMemo(() => dayOf(shop, now), [shop, now]);
   const b = useMemo(() => brief(shop, shop.settings.lang, now), [shop, now]);
   const upcoming = day.bookings.filter((x) => x.status === 'booked' && x.at + x.minutes * 60000 >= now);
   const tasks = shop.tasks.filter((t) => t.status === 'open' && t.dueAt && t.dueAt <= new Date(now).setHours(23, 59, 59, 999)).sort((x, y) => (x.dueAt ?? 0) - (y.dueAt ?? 0));
 
-  const third = trade.booking ? { label: `${trade.booking.many} today`, value: `${day.bookings.filter((x) => x.status !== 'no_show').length}`, go: 'bookings' as const }
-    : trade.job ? { label: 'Ready to hand over', value: `${day.readyJobs.length}`, go: 'jobs' as const }
-    : day.plans ? { label: `${trade.plan?.many ?? 'Plans'} today`, value: `${day.plans.due}`, go: 'plans' as const }
-    : has(trade, 'plans') ? { label: 'Deliveries done', value: `${day.deliveries.done}/${day.deliveries.due}`, go: 'plans' as const }
+  const third = l.booking ? { label: `${l.booking.many} today`, value: `${day.bookings.filter((x) => x.status !== 'no_show').length}`, go: 'bookings' as const }
+    : l.job ? { label: 'Ready to hand over', value: `${day.readyJobs.length}`, go: 'jobs' as const }
+    : day.plans ? { label: `${l.plan?.many ?? 'Plans'} today`, value: `${day.plans.due}`, go: 'plans' as const }
+    : l.plan ? { label: 'Deliveries done', value: `${day.deliveries.done}/${day.deliveries.due}`, go: 'plans' as const }
     : { label: 'To-dos today', value: `${day.tasks}`, go: 'todo' as const };
 
   return (
     <div className="space-y-6 px-4 pb-8 pt-1">
       <section>
-        <h1 className="text-[26px] font-bold leading-tight">{greeting(new Date(now).getHours())}{shop.profile?.name ? '' : ''}</h1>
-        <div data-testid="brief" className="mt-2 flex items-start gap-3 rounded-2xl bg-ink p-4 text-white">
+        <h1 className="text-[26px] font-bold leading-tight">{greeting(new Date(now).getHours())}{shop.profile?.owner ? `, ${shop.profile.owner.split(' ')[0]}` : ''}</h1>
+        {l.on('brief') && <div data-testid="brief" className="mt-2 flex items-start gap-3 rounded-2xl bg-ink p-4 text-white">
           <Icon name="spark" size={18} className="mt-1 opacity-80" />
           <p className="flex-1 text-[15px] leading-relaxed">{b.en}{b.text !== b.en && <span className="mt-1 block text-white/70">({b.text})</span>}</p>
-          <button aria-label="Read aloud" onClick={() => speak(b.speech ?? b.text, b.lang)} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15"><Icon name="speaker" size={18} /></button>
-        </div>
+          <div className="flex shrink-0 flex-col gap-2">
+            <button aria-label="Read aloud" onClick={() => speak(b.speech ?? b.text, b.lang)} className="grid h-10 w-10 place-items-center rounded-full bg-white/15"><Icon name="speaker" size={18} /></button>
+            {shop.profile?.phone && <button aria-label="Send to my WhatsApp" title="Send to my WhatsApp" onClick={() => openWhatsApp(`${shop.profile?.name ?? 'Today'} – ${new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}\n${b.en}`, shop.profile?.phone)} className="grid h-10 w-10 place-items-center rounded-full bg-white/15"><Icon name="whatsapp" size={18} /></button>}
+          </div>
+        </div>}
       </section>
 
       <section className="grid grid-cols-3 gap-2">
-        <Stat label="Money in today" value={formatINR(day.inToday)} onClick={() => go('money')} />
-        <Stat label="To collect" value={formatINR(day.toCollect)} red={day.toCollect > 0} onClick={() => go('collect')} />
+        {l.on('money') && <Stat label="Money in today" value={formatINR(day.inToday)} onClick={() => go('money')} />}
+        {l.on('khata') && <Stat label="To collect" value={formatINR(day.toCollect)} red={day.toCollect > 0} onClick={() => go('collect')} />}
         <Stat label={third.label} value={third.value} onClick={() => go(third.go)} />
       </section>
 
-      {day.nudges.length > 0 && (
+      {l.on('brief') && day.nudges.length > 0 && (
         <section>
           <Head>Needs attention</Head>
           <ul className="divide-y divide-line rounded-2xl border border-line">
@@ -57,32 +60,32 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
         </section>
       )}
 
-      {trade.booking && (
+      {l.booking && (
         <section>
-          <Head action={{ label: 'All', on: () => go('bookings') }}>{upcoming.length ? `Next ${trade.booking.many.toLowerCase()}` : trade.booking.many}</Head>
-          {upcoming.length ? <ul className="space-y-2">{upcoming.slice(0, 4).map((x) => <BookingCard key={x.id} b={x} open={open} />)}</ul> : <Quiet>No more {trade.booking.many.toLowerCase()} today.</Quiet>}
+          <Head action={{ label: 'All', on: () => go('bookings') }}>{upcoming.length ? `Next ${l.booking.many.toLowerCase()}` : l.booking.many}</Head>
+          {upcoming.length ? <ul className="space-y-2">{upcoming.slice(0, 4).map((x) => <BookingCard key={x.id} b={x} open={open} />)}</ul> : <Quiet>No more {l.booking.many.toLowerCase()} today.</Quiet>}
         </section>
       )}
 
-      {trade.job && (day.readyJobs.length > 0 || day.dueJobs.length > 0) && (
+      {l.job && (day.readyJobs.length > 0 || day.dueJobs.length > 0) && (
         <section>
-          <Head action={{ label: 'All', on: () => go('jobs') }}>{trade.job.many}</Head>
+          <Head action={{ label: 'All', on: () => go('jobs') }}>{l.job.many}</Head>
           <ul className="space-y-2">{[...day.readyJobs, ...day.dueJobs].slice(0, 4).map((j) => <JobCard key={j.id} j={j} open={open} />)}</ul>
         </section>
       )}
 
       {day.plans && (
         <section>
-          <Head action={{ label: 'Open', on: () => go('plans') }}>{trade.plan?.many ?? 'Plans'} today</Head>
+          <Head action={{ label: 'Open', on: () => go('plans') }}>{l.plan?.many ?? 'Plans'} today</Head>
           <button onClick={() => go('plans')} className="flex w-full items-center gap-3 rounded-2xl border border-line p-4 text-start">
             <div className="flex-1"><span className="text-2xl font-bold tabular-nums">{day.plans.due}</span> <span className="text-muted">{day.plans.unit}{day.plans.due === 1 ? '' : 's'} to send{day.plans.off ? ` · ${day.plans.off} off today` : ''}</span></div>
             <Icon name="chevron" size={18} className="text-muted" />
           </button>
         </section>
       )}
-      {has(trade, 'plans') && day.deliveries.due > 0 && (
+      {l.plan && day.deliveries.due > 0 && (
         <section>
-          <Head action={{ label: 'Open', on: () => go('plans') }}>{trade.plan?.many ?? 'Deliveries'} today</Head>
+          <Head action={{ label: 'Open', on: () => go('plans') }}>{l.plan?.many ?? 'Deliveries'} today</Head>
           <button onClick={() => go('plans')} className="flex w-full items-center gap-3 rounded-2xl border border-line p-4 text-start">
             <div className="flex-1">
               <div className="font-semibold tabular-nums">{day.deliveries.done} of {day.deliveries.due} done</div>
@@ -111,7 +114,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
       <section>
         <Head>Try saying</Head>
         <div className="flex flex-wrap gap-2">
-          {trade.examples.map((e) => (
+          {examplesFor(shop.profile).map((e) => (
             <button key={e} data-testid="try" onClick={() => a.send(e, 'app', undefined, 'tap')} className="rounded-full border border-line px-3 py-1.5 text-sm active:bg-canvas">“{e}”</button>
           ))}
         </div>

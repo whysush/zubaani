@@ -211,6 +211,11 @@ export interface Profile {
   name?: string;          // "Riya Beauty Parlour"
   services?: import('./trades').Service[]; // the business's own price list (else the trade's)
   setUp: boolean;         // the first-run screen was finished
+  owner?: string;         // the owner's own name, for the greeting
+  description?: string;   // what the business does, in the owner's words
+  phone?: string;         // the owner's WhatsApp number: the day's summary can be sent there
+  features?: import('./trades').Feature[]; // the parts the owner switched on (else the trade's)
+  stages?: string[];      // the owner's own order stages (else the trade's, else Received → In progress → Ready → Delivered)
 }
 
 export interface ShopData {

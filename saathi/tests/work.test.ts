@@ -250,3 +250,67 @@ test('who owes: the list, with the total', () => {
   assert.match(r.last.en, /3 people owe ₹1,650/);
   assert.ok(r.last.openCollect);
 });
+
+// ---------------------------------------------------------------- onboarding: suggestions and features
+
+import { suggest, featuresOf, examplesFor, FEATURES } from '../src/core/trades';
+
+const onOf = (d: string) => suggest(d).suggestions.filter((s) => s.on).map((s) => s.feature).sort();
+
+test('suggestions come from the owner\'s own words, each with a reason', () => {
+  assert.deepEqual(onOf('Tiffin service. 30 customers take lunch daily, I bill them monthly.'), ['brief', 'jobs', 'khata', 'money', 'plans', 'stock', 'todo'].sort());
+  const salon = suggest('Ladies beauty parlour. Regular clients come by appointment.');
+  assert.equal(salon.trade, 'salon');
+  assert.ok(salon.suggestions.find((s) => s.feature === 'bookings')!.on);
+  assert.match(salon.suggestions.find((s) => s.feature === 'bookings')!.reason, /appointment|clients|salon|parlour/i);
+  assert.equal(salon.suggestions.find((s) => s.feature === 'jobs')!.on, false);
+  assert.ok(onOf('Maths tuition at home. 20 students, monthly fees.').includes('plans'));
+  assert.ok(onOf('Kirana shop. Many customers buy on udhaar. I buy stock from 3 suppliers.').includes('stock'));
+  assert.ok(onOf('Tailoring shop. Blouses and suits, I take an advance.').includes('jobs'));
+  // nothing written: the everyday basics, and khata (most small businesses give credit)
+  assert.deepEqual(onOf(''), ['brief', 'khata', 'money', 'todo']);
+  for (const s of suggest('a photo studio').suggestions) assert.ok(s.reason.length > 5);
+  assert.equal(FEATURES.length, 8);
+});
+
+test('a part that is switched off is not understood as such: the sentence goes to the to-do list instead', () => {
+  const s = { ...shop('salon'), profile: { trade: 'salon' as const, setUp: true, features: featuresOf({ trade: 'salon' }).filter((f) => f !== 'bookings') } };
+  const r = chat(s, 'Priya kal 4 baje facial');
+  assert.notEqual(r.state.work?.d.k, 'booking');
+});
+
+test('a general business (no trade) gets orders, appointments and plans in plain words once they are on', () => {
+  const s = { ...shop('other'), profile: { trade: 'other' as const, setUp: true, features: ['money', 'todo', 'brief', 'khata', 'jobs', 'bookings', 'plans'] as never } };
+  let r = chat(s, 'Meena ka order 1200 Friday tak advance 500', 'haan');
+  assert.equal(r.s.jobs![0].price, 1200);
+  assert.deepEqual(r.s.jobs![0].stages, ['Received', 'In progress', 'Ready', 'Delivered']);
+  r = chat(s, 'Priya kal 4 baje appointment', 'haan');
+  assert.equal(r.s.bookings!.length, 1);
+  r = chat(s, 'Priya roz tiffin 90 rupay', 'haan');
+  assert.equal(r.s.subscriptions.find((x) => x.customerId === 'priya')?.rate, 90);
+});
+
+test('the owner\'s own order stages are used for new orders', () => {
+  const s = { ...shop('other'), profile: { trade: 'other' as const, setUp: true, features: ['jobs'] as never, stages: ['Booked', 'Printing', 'Ready', 'Collected'] } };
+  const r = chat(s, 'Meena ka order 1200 Friday tak', 'haan');
+  assert.deepEqual(r.s.jobs![0].stages, ['Booked', 'Printing', 'Ready', 'Collected']);
+});
+
+test('every general example is understood on the sample book with every part on', () => {
+  const base = demoShop('other', { ...seedData().settings, lang: 'en' }, +NOW);
+  const s = { ...base, profile: { ...base.profile!, features: FEATURES.map((f) => f.id) } };
+  for (const e of examplesFor(s.profile)) {
+    const first = chat(s, e).last;
+    assert.notEqual(first.tone, 'error', `"${e}" → ${first.en}`);
+  }
+});
+
+test('a new client\'s name is found before the time, whatever its case (speech is often all lower case)', () => {
+  const s = { ...emptyShop({ ...seedData().settings, lang: 'en' }), profile: { trade: 'salon' as const, setUp: true, features: ['bookings'] as never } };
+  for (const t of ['Priya kal 4 baje facial', 'priya kal 4 baje facial', 'kal 4 baje priya ka facial']) {
+    const r = chat(s, t, 'haan');
+    assert.equal(r.s.customers[0]?.name, 'Priya', t);
+    assert.equal(r.s.bookings![0].service, 'Facial', t);
+  }
+  assert.match(chat(s, 'facial kal 4 baje').last.en, /Whose facial/);
+});

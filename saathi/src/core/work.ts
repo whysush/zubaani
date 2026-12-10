@@ -11,7 +11,7 @@ import { findNumbers, formatINR, NumberSpan } from './numbers';
 import { norm, titleCase, Token } from './text';
 import { newId } from './ledger';
 import { Lang } from './lang/langs';
-import { findService, has, Service, Trade, tradeOf } from './trades';
+import { bookingCfg, findService, isOn, jobCfg, planCfg, Service, Trade, tradeOf } from './trades';
 import { lookupProduct, matchCustomer } from './match';
 import { collectionList } from './collect';
 import { deliveryGroups, pausedOn, ruleFallsOn, ruleOf } from './deliveries';
@@ -106,20 +106,22 @@ function read(text: string, ctx: WorkCtx): Read {
 const any = (r: Read, s: Set<string>) => [...s].some((w) => r.n.has(w));
 
 /** The customer named in the sentence: known, several possible, or a new name. */
-function whoIn(r: Read, ctx: WorkCtx, skip: Set<number>): { known?: Customer; options?: Customer[]; name?: string; idx: number[] } | null {
+function whoIn(r: Read, ctx: WorkCtx, skip: Set<number>, avoid?: Set<string>): { known?: Customer; options?: Customer[]; name?: string; idx: number[] } | null {
   const hit = findCustomerByName(r.toks, skip, ctx.customers);
   if (hit && hit.match.status === 'resolved') return { known: hit.match.item, idx: hit.idx };
   if (hit && hit.match.status === 'ambiguous') return { options: hit.match.options, idx: hit.idx };
   if (hit && hit.match.status === 'guess') return { options: [hit.match.item], idx: hit.idx };
   const pos = possessiveMention(r.toks, skip);
   if (pos) return { name: pos.text, idx: pos.idx };
-  // "Priya kal 4 baje facial": a name first, before the time
-  const first = r.toks[0];
-  if (first && !skip.has(0) && !STOP.has(first.n) && !/^\d/.test(first.raw) && /^\p{Lu}/u.test(first.raw)) {
-    const idx = [0];
-    if (r.toks[1] && !skip.has(1) && /^\p{Lu}/u.test(r.toks[1].raw) && !STOP.has(r.toks[1].n)) idx.push(1);
-    return { name: titleCase(idx.map((i) => r.toks[i].raw).join(' ')), idx };
+  // "Priya kal 4 baje facial" (or "priya kal 4 baje", as speech often comes): the words before the time are the name
+  const firstUsed = skip.size ? Math.min(...skip) : -1;
+  const idx: number[] = [];
+  for (let i = 0; i < Math.min(2, firstUsed > 0 ? firstUsed : 1); i++) {
+    const t = r.toks[i];
+    if (!t || skip.has(i) || STOP.has(t.n) || TIME_WORDS.has(t.n) || /^\d/.test(t.raw) || avoid?.has(t.n)) break;
+    idx.push(i);
   }
+  if (idx.length && (firstUsed > 0 || /^\p{Lu}/u.test(r.toks[0].src || r.toks[0].raw))) return { name: titleCase(idx.map((i) => r.toks[i].raw).join(' ')), idx };
   return null;
 }
 
@@ -211,6 +213,9 @@ function settleWord(r: Read, a: ReturnType<typeof classify>): 'paid' | 'upi' | '
 function understand(state: EngineState, text: string, ctx: WorkCtx, source: Source): Result | null {
   const lang = state.lang;
   const trade = tradeOf(ctx.profile?.trade);
+  // the parts the owner switched on decide what is understood here; the rest goes to the khata engine
+  const B = isOn(ctx.profile, 'bookings') ? bookingCfg(trade) : undefined;
+  const J = isOn(ctx.profile, 'jobs') ? jobCfg(trade) : undefined;
   const now = ctx.now?.getTime() ?? Date.now();
   if (BRIEF.some((re) => re.test(text))) return done(state, brief(ctx, lang, now));
   const r = read(text, ctx);
@@ -240,7 +245,7 @@ function understand(state: EngineState, text: string, ctx: WorkCtx, source: Sour
   if (!amounts.length && (isCame || isDone) && !not && booked.length) {
     const today = booked.filter((b) => sameDay(b.at, now) || (b.at < now && b.at > now - 86400000));
     const m = namedWithOpen(r, ctx, today);
-    const saysVisit = !!trade.booking && trade.booking.words.some((w) => r.n.has(norm(w)));
+    const saysVisit = !!B && B.words.some((w) => r.n.has(norm(w)));
     if (m.customer && (saysVisit || !(isDone && jobs.some((j) => j.customerId === m.customer!.id) && !isCame))) {
       const b = m.items.sort((x, y) => Math.abs(x.at - now) - Math.abs(y.at - now))[0];
       const price = b.price ?? 0;
@@ -282,23 +287,23 @@ function understand(state: EngineState, text: string, ctx: WorkCtx, source: Sour
   const list = servicesOf(ctx.profile, trade);
   const words = r.toks.filter((t, i) => !when?.used.has(i)).map((t) => t.n);
   const service = findService(list, words);
-  if (trade.booking && when?.hasTime && !any(r, CREDIT_WORDS) && (any(r, new Set(trade.booking.words.map(norm))) || (service && (service.minutes || has(trade, 'bookings'))) || /\b(appointment|booking|book)\b/i.test(text))) {
+  if (B && when?.hasTime && !any(r, CREDIT_WORDS) && (any(r, new Set(B.words.map(norm))) || (service && (service.minutes || !J)) || /\b(appointment|booking|book)\b/i.test(text))) {
     const skip = new Set(when.used);
-    const who = whoIn(r, ctx, skip);
-    const callTodo = any(r, TODO_WORDS) && !service && !any(r, new Set(trade.booking.words.map(norm)));
+    const who = whoIn(r, ctx, skip, new Set([...B.words.map(norm), ...list.flatMap((x) => x.name.split(/\s+/).map(norm))]));
+    const callTodo = any(r, TODO_WORDS) && !service && !any(r, new Set(B.words.map(norm)));
     if (!callTodo) {
       const used = new Set([...skip, ...(who?.idx ?? [])]);
-      const rest = r.toks.filter((t, i) => !used.has(i) && !STOP.has(t.n) && !TIME_WORDS.has(t.n) && !/^\d/.test(t.raw) && !new Set(trade.booking!.words.map(norm)).has(t.n));
-      const name = service?.name ?? (titleCase(rest.map((t) => t.raw).join(' ')) || trade.booking.one);
+      const rest = r.toks.filter((t, i) => !used.has(i) && !STOP.has(t.n) && !TIME_WORDS.has(t.n) && !/^\d/.test(t.raw) && !new Set(B.words.map(norm)).has(t.n));
+      const name = service?.name ?? (titleCase(rest.map((t) => t.raw).join(' ')) || B.one);
       const price = amounts.find((x) => !when.used.has(x.start))?.value ?? service?.price;
-      const b: Booking = { id: newId('b'), service: name, at: when.at, minutes: service?.minutes ?? trade.booking.minutes, price: price || undefined, status: 'booked', createdAt: now, source, heard: text, key: newId('k') };
+      const b: Booking = { id: newId('b'), service: name, at: when.at, minutes: service?.minutes ?? B.minutes, price: price || undefined, status: 'booked', createdAt: now, source, heard: text, key: newId('k') };
       return withWho(state, { k: 'booking', b, who: { name: '' } }, who, ctx, source);
     }
   }
 
   // ---- a new order: a word for this trade's work, and whose it is
-  if (trade.job) {
-    const jobWords = new Set(trade.job.words.map(norm));
+  if (J) {
+    const jobWords = new Set(J.words.map(norm));
     const isJob = r.toks.some((t) => jobWords.has(t.n)) || (!!service && !service.minutes && trade.id !== 'kirana');
     if (isJob && !any(r, CREDIT_WORDS) && !isReady && !isGiven && !(any(r, TODO_WORDS) && !amounts.length)) {
       const skip = new Set(when?.used ?? []);
@@ -322,10 +327,10 @@ function understand(state: EngineState, text: string, ctx: WorkCtx, source: Sour
         if (!price && service?.price) price = service.price * (qty && !/\d/.test(service.name) ? qty : 1);
         const used = new Set([...skip, ...(who?.idx ?? []), ...amounts.flatMap((x) => Array.from({ length: x.end - x.start }, (_, k) => x.start + k))]);
         const rest = r.toks.filter((t, i) => !used.has(i) && !STOP.has(t.n) && !ADVANCE.has(t.n) && !MONEY_WORDS.has(t.n) && !TIME_WORDS.has(t.n) && !/^\d/.test(t.raw) && !/^(rs|₹)$/i.test(t.raw));
-        const title = (qty ? `${qty} ` : '') + (titleCase(rest.map((t) => t.raw).join(' ')) || service?.name || trade.job.one);
+        const title = (qty ? `${qty} ` : '') + (titleCase(rest.map((t) => t.raw).join(' ')) || service?.name || J.one);
         const job: Job = {
           id: newId('j'), customerId: '', title: title.slice(0, 60), qty, price, advance, dueAt: when?.at, hasTime: when?.hasTime,
-          stages: trade.job.stages, stage: 0, log: [{ stage: 0, at: now }], status: 'open', createdAt: now, source, heard: text, key: newId('k'),
+          stages: ctx.profile?.stages?.length ? ctx.profile.stages : J.stages, stage: 0, log: [{ stage: 0, at: now }], status: 'open', createdAt: now, source, heard: text, key: newId('k'),
         };
         return withWho(state, { k: 'job', job, who: { name: '' } }, who, ctx, source);
       }
@@ -381,7 +386,7 @@ function confirm(state: EngineState, d: Draft, ctx: WorkCtx, source: Source): Re
     const who = whoName(d.who), j = d.job, isNew = !('customer' in d.who);
     const money = [j.price ? `${formatINR(j.price)}` : '', j.advance ? `advance ${formatINR(j.advance)}` : ''].filter(Boolean).join(', ');
     const due = j.dueAt ? whenText(j.dueAt, !!j.hasTime, now, lang) : '';
-    const en = `New ${tradeOf(ctx.profile?.trade).job?.one.toLowerCase() ?? 'order'} for ${who}${isNew ? ' (new customer)' : ''}: ${j.title}.${money ? ` ${money}.` : ''}${due ? ` Ready by ${due}.` : ''} Save?`;
+    const en = `New ${jobCfg(tradeOf(ctx.profile?.trade)).one.toLowerCase()} for ${who}${isNew ? ' (new customer)' : ''}: ${j.title}.${money ? ` ${money}.` : ''}${due ? ` Ready by ${due}.` : ''} Save?`;
     const hi = `${who}${isNew ? ' (naya customer)' : ''} ka naya order: ${j.title}.${money ? ` ${money}.` : ''}${due ? ` ${due} tak.` : ''} Save karein?`;
     const warn = j.advance && j.price && j.advance > j.price ? say(lang, 'ask', `The advance is more than the price. Say the price again.`, `Advance price se zyada hai. Price dobara boliye.`) : null;
     if (warn) return done(state, warn);
@@ -547,9 +552,9 @@ export function dayOf(shop: ShopData, now = Date.now()): Day {
   const readyJobs = jobs.filter((j) => j.stage >= readyStage(j));
   const dueJobs = jobs.filter((j) => j.stage < readyStage(j) && j.dueAt && (sameDay(j.dueAt, now) || j.dueAt < now)).sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
   const ticked = trade.id === 'kirana' || trade.id === 'dairy';
-  const groups = has(trade, 'plans') && ticked ? deliveryGroups(shop, now) : [];
+  const groups = isOn(shop.profile, 'plans') && ticked ? deliveryGroups(shop, now) : [];
   const live = shop.subscriptions.filter((x) => !x.stopped && (x.repeat ?? 'daily') === 'daily' && ruleFallsOn(ruleOf(x), x.start ?? 0, now));
-  const plans = has(trade, 'plans') && !ticked && live.length ? { due: live.filter((x) => !pausedOn(x, now)).length, off: live.filter((x) => pausedOn(x, now)).length, unit: trade.plan?.unit ?? 'plan' } : null;
+  const plans = isOn(shop.profile, 'plans') && !ticked && live.length ? { due: live.filter((x) => !pausedOn(x, now)).length, off: live.filter((x) => pausedOn(x, now)).length, unit: planCfg(trade).unit } : null;
   const deliveries = { due: groups.reduce((s, g) => s + g.due, 0), done: groups.reduce((s, g) => s + g.done, 0) };
   const end = new Date(now); end.setHours(23, 59, 59, 999);
   const tasks = shop.tasks.filter((t) => t.status === 'open' && t.dueAt && t.dueAt <= end.getTime()).length;
@@ -717,14 +722,14 @@ export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>;
   // a new plan: "roz lunch tiffin 90", "fees 1500 har mahine", "membership 1000 monthly"
   const daily = has(REPEAT_DAILY) || /\b(har|every)\s+(din|day)\b/i.test(r.text);
   const monthly = has(REPEAT_MONTHLY) || /\b(har|every|per)\s+(mahine|mahina|month)\b/i.test(r.text);
-  if (trade.plan && trade.id !== 'kirana' && trade.id !== 'dairy' && (daily || monthly) && amounts.length && !has(BILL_WORDS) && !has(SKIP_WORDS)) {
+  if (isOn(ctx.profile, 'plans') && trade.id !== 'kirana' && trade.id !== 'dairy' && (daily || monthly) && amounts.length && !has(BILL_WORDS) && !has(SKIP_WORDS)) {
     const who = whoIn(r, ctx, new Set());
     const list = servicesOf(ctx.profile, trade);
     const service = findService(list, r.toks.map((t) => t.n));
     const rate = amounts.reduce((mx, x) => Math.max(mx, x.value), 0);
     const used = new Set([...(who?.idx ?? []), ...amounts.flatMap((x) => Array.from({ length: x.end - x.start }, (_, k) => x.start + k))]);
     const rest = r.toks.filter((t, i) => !used.has(i) && !STOP.has(t.n) && !REPEAT_DAILY.has(t.n) && !REPEAT_MONTHLY.has(t.n) && !MONEY_WORDS.has(t.n) && !/^(har|every|din|day|rupay|rupaye|rs)$/i.test(t.raw) && !/^\d/.test(t.raw));
-    const item = service?.name ?? (titleCase(rest.map((t) => t.raw).join(' ')) || trade.plan.one);
+    const item = service?.name ?? (titleCase(rest.map((t) => t.raw).join(' ')) || planCfg(trade).one);
     const sub: import('./types').Subscription = { id: newId('sub'), customerId: '', item: item.slice(0, 40), schedule: '', repeat: monthly && !daily ? 'monthly' : 'daily', qty: 1, start: dayStart(now), rate, pauses: [], createdAt: now, source };
     const d: Extract<PlanDraft, { k: 'plan_new' }> = { k: 'plan_new', sub, who: { name: '' } };
     if (who?.known) return confirmPlan(state, { ...d, who: { customer: who.known } }, ctx, now);
