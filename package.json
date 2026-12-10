@@ -22,7 +22,6 @@
     "typecheck:saathi": "tsc --noEmit -p saathi"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.19.0",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@fontsource-variable/anek-bangla": "^5.3.0",
@@ -39,8 +38,7 @@
     "onnxruntime-web": "^1.31.1",
     "qrcode-generator": "^2.0.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "zod": "^4.6.7"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.11",

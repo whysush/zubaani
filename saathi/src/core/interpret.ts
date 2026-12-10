@@ -825,7 +825,7 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   // "Anjali ka 200 aaya", "Neha ke 500 aa gaye", "Kavita 500 diye": money came in from her. Said in a hurry,
   // without "ne" or "se"; "ko" ("Kavita ko 500 diye") is the shop giving, and stays a credit.
   if ((hasCustomer || s.guessed) && hasMoney && !s.ahead && !has(nt, RX.credit) && !/ (?:ko|to) /.test(nt) && !shopGave(s.tokens, nt) && !didNotHappen(s.tokens) &&
-    (/ (?:aaya|aya|aaye|aye|aayi|ayi|agaye|aagaye|aagaya|aagayi|diye|diya|die|dia|diyi|mila|mili|cleared|settled|clear) /.test(nt) || / (?:a|aa|mil) ga(?:ye|ya|yi|i) /.test(nt)) && !has(nt, RX.balance)) return 'record_payment';
+    (/ (?:aaya|aya|aaye|aye|aayi|ayi|agaye|aagaye|aagaya|aagayi|diye|diya|die|dia|diyi|mila|mili|cleared|settled|clear) /.test(nt) || / (?:a|aa|mil) ga(?:ye|ya|yi|i) /.test(nt) || / (?:de|deke|dekar) (?:ke |kar )?ga(?:ye|ya|yi|i) /.test(nt)) && !has(nt, RX.balance)) return 'record_payment';
   if (has(nt, RX.balance) && !has(nt, RX.payment) && !gavePayment) return 'get_balance';
   if (has(nt, RX.payment) || gavePayment) return 'record_payment';
   if (has(nt, RX.credit)) return 'add_credit';

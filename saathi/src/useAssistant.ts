@@ -4,23 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { EngineState, initialEngine, Input, Reply } from './core/engine';
 import { saathiStep } from './core/work';
 import { prepare } from './core/prepare';
-import { aiReady, aiUnderstand, AiContext } from './core/ai';
-import { afterAi, lost } from './core/aiStep';
-import { tradeOf } from './core/trades';
-import { ShopData } from './core/types';
-
-
-function aiContext(d: ShopData, asking?: string): AiContext {
-  const t = tradeOf(d.profile?.trade);
-  return {
-    trade: d.profile?.description || t.short,
-    customers: d.customers.map((c) => c.name),
-    suppliers: d.suppliers.map((x) => x.name),
-    services: [...t.services.map((x) => x.name), ...d.products.slice(0, 30).map((p) => p.name)],
-    asking,
-    today: new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-  };
-}
 import { msg, spoken } from './core/lang/messages';
 import { compilePack } from './core/lang/front';
 import { PackLang, PACKS } from './core/lang/packs';
@@ -51,8 +34,6 @@ export interface Assistant {
   dismiss: () => void;
   queueOffline: (item: Omit<QueuedItem, 'id' | 'at'>) => void;
   focusTick: number;
-  /** Claude is working out a sentence the rules did not understand. */
-  aiThinking: boolean;
   /** The mic was tapped, but nothing here can hear yet: offer the download. */
   voiceSetup: boolean;
   closeVoiceSetup: () => void;
@@ -77,7 +58,6 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   const [listenWindowUntil, setListenWindowUntil] = useState(0);
   const [focusTick, setFocusTick] = useState(0);
   const [voiceSetup, setVoiceSetup] = useState(false);
-  const [aiThinking, setAiThinking] = useState(false);
   const lastVia = useRef<'mic' | 'text'>('text');
   const lang = useShop().settings.lang;
   const turn = useRef(0); // a newer turn makes the end of an older read-back irrelevant
@@ -99,20 +79,6 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     const startsFlow = engineRef.current.phase.k === 'idle' && !engineRef.current.work;
     const before = engineRef.current;
     const res0 = saathiStep(before, input, ctx);
-    // Not understood: Claude (if the owner has set it up) rewrites the sentence in the
-    // engine's own words, and the engine tries again. Nothing is saved by Claude itself.
-    if (input.kind === 'text' && lost(res0.reply) && aiReady()) {
-      setAiThinking(true);
-      setReply({ lang: res0.reply.lang, tone: 'info', text: 'Samajh raha hoon…', en: 'Working it out…', heard: input.text });
-      const asking = before.phase.k !== 'idle' ? before.card?.en : undefined;
-      aiUnderstand(input.text, input.alternatives ?? [], aiContext(d, asking)).then((o) => {
-        if (mine !== turn.current) return; // something newer was said meanwhile
-        setAiThinking(false);
-        const res = afterAi(before, input, { ...ctx, ...store.get() }, res0, o);
-        commit(res, startsFlow, via, mine, d);
-      });
-      return;
-    }
     commit(res0, startsFlow, via, mine, d);
   }, []);
 
@@ -264,7 +230,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   }, [undo, say]);
 
   return {
-    reply, heardBy, busy, engine, undo, queue, locked: opts.locked, mic, listenWindowUntil, focusTick, aiThinking,
+    reply, heardBy, busy, engine, undo, queue, locked: opts.locked, mic, listenWindowUntil, focusTick,
     send, raw: (i) => run(i, 'text'), doUndo,
     dismiss: () => { turn.current++; stopSpeaking(); micRef.current?.cancel(); setReply(null); if (engineRef.current.phase.k !== 'idle' || engineRef.current.work) { engineRef.current = initialEngine(store.get().settings.lang); setEngine(engineRef.current); } setListenWindowUntil(0); },
     queueOffline, voiceSetup, closeVoiceSetup: () => { declineOffer(); setVoiceSetup(false); },

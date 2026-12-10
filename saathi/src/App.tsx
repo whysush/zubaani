@@ -261,7 +261,7 @@ function SidePanel({ onPick }: { onPick: () => void }) {
       </div>
       </>}
       {sample && <button data-testid="own-setup" onClick={() => { a.dismiss(); store.setMode('own'); }} className="btn-main btn-big mt-7 self-start px-7">Go to my own business</button>}
-      <p className="mt-6 text-[13px] text-muted">Your book stays on this device. In Chrome and Edge, speech is turned into text by the browser; offline, the built-in voice is used. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
+      <p className="mt-6 text-[13px] text-muted">Speech is turned into text on this computer. Nothing is uploaded. Works offline after the first visit. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
     </aside>
   );
 }

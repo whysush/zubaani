@@ -698,8 +698,9 @@ export function brief(shop: Pick<WorkCtx, 'customers' | 'ledger' | 'tasks' | 'su
 }
 
 const YESISH = W('haan ha haa han haanji hanji ok okay theek thik accha acha achha sahi yes yeah yep done');
-const NOISH = W('nahi nahin nai no nope mat');
-const FILL = W('umm um hmm hm uh uhh arre are arey bhai ji hello hi hey sun suno sunna kya haa oye bolo boliye acha listen saathi sathi');
+const NOISH = W('nahi nahin nai no nope mat kuch chhodo chodo chhod rehne rahne do cancel');
+const WAIT = W('ruko ruk rukiye rukna wait minute min ek second sec abhi thoda');
+const FILL = W('umm um hmm hm uh uhh arre are arey bhai ji hello hi hey sun suno sunna kya haa oye bolo boliye acha listen saathi sathi hai test testing mic');
 const NOT_PAID = W('diye diya di die dia de mile mila mili aaye aaya aayi paid pay gave given jama bheje bheja');
 
 /** Words that are not an instruction ("haan", "umm", "hello"), and money that was NOT paid: a calm answer,
@@ -711,6 +712,7 @@ export function chatter(state: EngineState, text: string, ctx: WorkCtx): Result 
   const all = (s: Set<string>) => r.toks.every((t) => s.has(t.n) || FILL.has(t.n));
   const eg = isOn(ctx.profile, 'jobs') ? `"${ctx.customers[0]?.name.split(' ')[0] ?? 'Priya'} ka order ready"` : isOn(ctx.profile, 'bookings') ? `"${ctx.customers[0]?.name.split(' ')[0] ?? 'Priya'} kal 4 baje"` : `"${ctx.customers[0]?.name.split(' ')[0] ?? 'Priya'} ke 200 likho"`;
   if (r.toks.length <= 4 && all(YESISH) && r.toks.some((t) => YESISH.has(t.n))) return done(state, say(lang, 'info', `Nothing is waiting for a yes. Tell me what happened, like ${eg}.`, `Abhi kuch haan ke liye nahi hai. Bataiye kya hua, jaise ${eg}.`));
+  if (r.toks.length <= 4 && all(WAIT) && r.toks.some((t) => WAIT.has(t.n))) return done(state, say(lang, 'info', "Sure, take your time. Tap the mic when you're ready.", 'Haan, aaram se. Jab tayyar hon, mic dabaiye.'));
   if (r.toks.length <= 4 && all(NOISH) && r.toks.some((t) => NOISH.has(t.n))) return done(state, say(lang, 'info', 'Okay. Nothing saved.', 'Theek hai. Kuch save nahi hua.'));
   if (r.toks.length <= 3 && all(new Set())) return done(state, say(lang, 'info', `I'm listening. Tell me what happened, like ${eg}, or ask "aaj kya hai".`, `Main sun raha hoon. Bataiye kya hua, jaise ${eg}, ya poochhiye "aaj kya hai".`));
   // "Kavita ne 500 nahi diye": nothing to save. Offer to remember to collect it.

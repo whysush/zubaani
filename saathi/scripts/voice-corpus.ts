@@ -71,6 +71,20 @@ const DEV_BAL = ['{n} का कितना बाकी है', '{n} का �
 const DEV_READY = ['{n} का ऑर्डर रेडी', '{n} रेडी', '{n} का काम हो गया', '{n} का ऑर्डर तैयार है', '{n} का रेडी है', '{n} वाला रेडी'];
 const DEV_BOOK = ['{n} कल 4 बजे', 'कल {n} 4 बजे', '{n} का अपॉइंटमेंट कल 5 बजे', 'परसों 11 बजे {n}', '{n} कल शाम 6 बजे', 'कल {n} को 4 बजे बुलाया है'];
 
+
+const MESSY_CREDIT = [
+  'haan bhai {n} ka na {a} likh do yaar', 'ek minute {n} ke {a}', 'accha suno {n} ke {a} likhna', '{a} {n} ke likho', 'likho {n} {a}', 'udhaar {a} {n}',
+  '{n} {n} ke {a} likho', '{n} ji ka {a} udhaar likh dijiye', '{o} ke nahi nahi {n} ke {a} likho', '{n} ke khaate mein {a} aur likh do', '{n} ka {a} ka saaman gaya hai',
+  'woh {n} hai na uske {a} likh do', '{n} ke {a} likh lena please', 'jaldi se {n} ka {a} udhaar', '{n} ka abhi {a} ka udhaar hua', '{n} put {a}', '{n} {a} khate mein daal',
+];
+const MESSY_PAY = [
+  'haan {n} ne abhi {a} diye', 'accha {n} se {a} aa gaye', '{a} diye {n} ne', 'jama karo {n} {a}', '{n} ne {a} de diye hain', '{n} {n} ne {a} diye',
+  '{o} nahi {n} ne {a} diye', '{n} ji ne {a} jama kar diye', '{n} ka {a} aa gaya hai online', 'bhai {n} ne {a} cash de diye', '{n} se {a} mil gaye abhi abhi',
+  '{n} ne {a} paid kar diya', '{n} ne {a} lauta diya', '{n} {a} de ke gaya', '{n} {a} de ke gayi', '{n} ka payment aaya {a}',
+];
+const MESSY_BAL = ['{n} ka kitna hua', '{n} pe kitna hai', '{n} ka balance', '{n} ka kitna baaki', '{n} ka khata dikhao', '{n} kitna dena hai'];
+const MESSY_NONE = ['ek minute', 'ruko', 'haan haan', 'kuch nahi', 'chhodo', 'theek hai', 'acha thik hai', 'test test', 'hello hello'];
+
 export function corpus(): Case[] {
   const out: Case[] = [];
   for (const t of TRADES) {
@@ -176,9 +190,9 @@ export function corpus(): Case[] {
       if (t.modules.includes('bookings')) DEV_BOOK.forEach((tpl, k) => { const c = pick(devPeople, k + 2); out.push({ trade: t.id, cat: 'dev-booking', say: [fill(tpl, dn(c), '')], want: { k: 'booking', who: c.name } }); });
       for (const q of ['हां', 'नहीं', 'हेलो', 'अच्छा']) out.push({ trade: t.id, cat: 'dev-stray', say: [q], want: { k: 'none' } });
     }
-    // ---- the command grammar Claude is asked to write (src/core/ai.ts): full names, as in the list
+    // ---- plain commands with full names, as typed or tapped
     {
-      const g = (cat: string, say: string, want: Want) => out.push({ trade: t.id, cat: 'ai-grammar', say: [say], want });
+      const g = (cat: string, say: string, want: Want) => out.push({ trade: t.id, cat: 'plain', say: [say], want });
       people.slice(0, 4).forEach((c, k) => {
         g('', `${c.name} ke ${200 + k * 50} likho ${k % 2 ? 'cheeni' : ''}`.trim(), { k: 'credit', who: c.name, amt: 200 + k * 50 });
         g('', `${c.name} ne ${300 + k * 100} diye ${k % 2 ? 'upi' : 'cash'}`, { k: 'pay', who: c.name, amt: 300 + k * 100 });
@@ -211,6 +225,14 @@ export function corpus(): Case[] {
         if (today[0]) g('', `${nm(today[0].customerId)} ki booking cancel karo`, { k: 'cancel', who: nm(today[0].customerId) });
         g('', 'agla appointment kab hai', { k: 'info' });
       }
+    }
+    // ---- messy, hurried speech: fillers, restarts, odd word order, repeated words
+    {
+      const m = (say: string, want: Want) => out.push({ trade: t.id, cat: 'messy', say: [say], want });
+      MESSY_CREDIT.forEach((tpl, k) => { const c = pick(people, k), d = pick(people, k + 1), [a, amt] = pick(AMTS, k); m(tpl.replace(/\{n\}/g, first(c.name).toLowerCase()).replace('{o}', first(d.name).toLowerCase()).replace('{a}', a), { k: 'credit', who: c.name, amt }); });
+      MESSY_PAY.forEach((tpl, k) => { const c = pick(people, k + 2), d = pick(people, k + 3), [a, amt] = pick(AMTS, k + 4); m(tpl.replace(/\{n\}/g, first(c.name).toLowerCase()).replace('{o}', first(d.name).toLowerCase()).replace('{a}', a), { k: 'pay', who: c.name, amt }); });
+      MESSY_BAL.forEach((tpl, k) => { const c = pick(people, k + 1); m(tpl.replace('{n}', first(c.name).toLowerCase()), { k: 'info' }); });
+      MESSY_NONE.forEach((q) => m(q, { k: 'none' }));
     }
     if (t.modules.includes('jobs')) for (const q of INFO_JOBS) out.push({ trade: t.id, cat: 'query', say: [q], want: { k: 'info' } });
   }
