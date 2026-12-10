@@ -1,6 +1,7 @@
 // A large generated set of spoken sentences, run against every sample business.
 // npx tsx saathi/scripts/voice-corpus.ts [--fails] [--cat=pay] [--trade=salon]
 // Each case says what must end up saved (or asked, or answered) after the owner says "haan".
+import { balanceOf } from '../src/core/ledger';
 import { sample, chat } from './probe';
 import { TRADES, TradeId } from '../src/core/trades';
 import { readyStage } from '../src/core/work';
@@ -14,7 +15,14 @@ export type Want =
   | { k: 'info' }      // an answer, nothing saved
   | { k: 'ask' }       // a question back (which one? whose?), nothing saved yet
   | { k: 'none' }      // nothing saved, and not "I didn't get that"
-  | { k: 'helpful' };  // anything but "I didn't get that"
+  | { k: 'helpful' }   // anything but "I didn't get that"
+  | { k: 'sale'; amt: number }            // a cash or UPI sale, in no one's khata
+  | { k: 'fix'; who: string; amt: number } // an entry changed to this amount
+  | { k: 'phone'; who: string }           // a phone number saved
+  | { k: 'share'; who: string }           // their statement sent on WhatsApp
+  | { k: 'page'; page: string }           // a page of the app opened
+  | { k: 'done_task' }                    // an open to-do ticked off
+  | { k: 'bought' };                      // stock bought
 export interface Case { trade: TradeId; cat: string; say: string[]; want: Want }
 
 const AMTS: [string, number][] = [
@@ -83,6 +91,22 @@ const MESSY_PAY = [
   '{n} ne {a} paid kar diya', '{n} ne {a} lauta diya', '{n} {a} de ke gaya', '{n} {a} de ke gayi', '{n} ka payment aaya {a}',
 ];
 const MESSY_BAL = ['{n} ka kitna hua', '{n} pe kitna hai', '{n} ka balance', '{n} ka kitna baaki', '{n} ka khata dikhao', '{n} kitna dena hai'];
+// ---- everyday asks beyond the khata: help, totals, takings, sales, WhatsApp, fixes, numbers, pages
+const EV_HELP = ['help', 'tum kya kar sakte ho', 'what can you do', 'madad karo', 'aap kya kya kar sakte ho', 'तुम क्या कर सकते हो'];
+const EV_SOCIAL = ['thank you', 'shukriya', 'dhanyavaad', 'namaste', 'kya haal hai', 'thanks bhai', 'धन्यवाद'];
+const EV_TOTAL = ['total udhaar kitna hai', 'kul kitna baaki hai', 'khata dikhao', 'udhaar ki list dikhao', 'how much is owed in total', 'total outstanding kitna hai', 'कुल उधार कितना है'];
+const EV_TAKINGS = ['aaj kitni bikri hui', 'aaj ka collection kitna hua', 'is mahine ka hisaab', 'what did I sell today', 'kal kitne paise aaye', 'is hafte ki kamai kitni hui', 'this month sales kitna hua', 'आज कितनी बिक्री हुई'];
+const EV_SALE: [string, number][] = [['aaj 500 ki bikri hui', 500], ['cash sale 300', 300], ['paanch sau ka saman becha', 500], ['gpay se 250 ki sale hui', 250], ['counter pe 1200 ki bikri', 1200], ['sold for 450 today', 450], ['आज 800 की बिक्री हुई', 800]];
+const EV_SHARE = ['{n} ko reminder bhejo', '{n} ko payment reminder bhej do', 'send reminder to {n}', '{n} ko whatsapp pe hisaab bhejo', '{n} ko tagada message bhejo'];
+const EV_SETTLE = ['{n} ka pura paisa aa gaya', '{n} ne pura hisaab clear kar diya', 'mark {n} account settled', '{n} ka saara udhaar mil gaya'];
+const EV_FIX = ['{n} ka 200 nahi 300 tha', '{n} ka do sau nahi teen sau', 'change {n} 200 to 300', '{n} ke 200 ki jagah 300 karo'];
+const EV_PHONE = ['{n} ka number 98765 43210 hai', '{n} ka mobile number 9876543210 save karo', 'save {n} number 9876543210', '{n} ka phone number 98765-43210'];
+const EV_PHONE_ASK = ['{n} ka number kya hai', '{n} ka number batao', 'what is {n} number'];
+const EV_PAGE: [string, string][] = [['settings kholo', 'settings'], ['open settings', 'settings'], ['stock dikhao', 'stock'], ['kaam ki list kholo', 'todo'], ['grahak dikhao', 'people']];
+const EV_INFO = ['to-do list dikhao', 'doodh kitna bacha hai', 'stock mein kitna bacha hai', 'bijli ka bill 1200 diya', 'kiraya 8000 diya', 'paid 500 for transport'];
+const EV_DONE: [string, string][] = [['kal 5 baje bank jaana hai', 'bank wala kaam ho gaya'], ['kal subah bank mein cheque jama karna yaad dilana', 'cheque wala kaam ho gaya'], ['remind me to call the plumber tomorrow', 'plumber wala task done']];
+const EV_BOUGHT = ['10 kilo aata aaya', '5 packet chai patti kharidi', '2 bori chawal aaye', '20 litre doodh mangaya'];
+
 const MESSY_NONE = ['ek minute', 'ruko', 'haan haan', 'kuch nahi', 'chhodo', 'theek hai', 'acha thik hai', 'test test', 'hello hello'];
 
 export function corpus(): Case[] {
@@ -234,6 +258,26 @@ export function corpus(): Case[] {
       MESSY_BAL.forEach((tpl, k) => { const c = pick(people, k + 1); m(tpl.replace('{n}', first(c.name).toLowerCase()), { k: 'info' }); });
       MESSY_NONE.forEach((q) => m(q, { k: 'none' }));
     }
+    // ---- everyday asks beyond the khata
+    {
+      const e = (say: string[], want: Want) => out.push({ trade: t.id, cat: 'everyday', say, want });
+      const owing = people.filter((c) => balanceOf(s.ledger, c.id) > 0);
+      EV_HELP.forEach((q) => e([q], { k: 'info' }));
+      EV_SOCIAL.forEach((q) => e([q], { k: 'info' }));
+      EV_TOTAL.forEach((q) => e([q], { k: 'info' }));
+      EV_TAKINGS.forEach((q) => e([q], { k: 'info' }));
+      EV_SALE.forEach(([q, amt]) => e([q], { k: 'sale', amt }));
+      EV_SHARE.forEach((tpl, k) => { const c = pick(people, k); e([tpl.replace('{n}', variants(c.name, k))], { k: 'share', who: c.name }); });
+      EV_SETTLE.forEach((tpl, k) => { const c = owing.length ? pick(owing, k) : undefined; if (c) e([tpl.replace('{n}', variants(c.name, k + 1))], { k: 'pay', who: c.name, amt: balanceOf(s.ledger, c.id) }); });
+      EV_FIX.forEach((tpl, k) => { const c = pick(people, k + 1), n = first(c.name).toLowerCase(); e([`${n} ke 200 likho`, 'haan', tpl.replace('{n}', n)], { k: 'fix', who: c.name, amt: 300 }); });
+      EV_PHONE.forEach((tpl, k) => { const c = pick(people, k + 2); e([tpl.replace('{n}', variants(c.name, k))], { k: 'phone', who: c.name }); });
+      EV_PHONE_ASK.forEach((tpl, k) => { const c = pick(people, k + 3); e([tpl.replace('{n}', first(c.name))], { k: 'info' }); });
+      EV_PAGE.forEach(([q, page]) => e([q], { k: 'page', page }));
+      EV_INFO.forEach((q) => e([q], { k: 'info' }));
+      if (s.suppliers?.length) { const sp = first(s.suppliers[0].name); [`${sp} ko 5000 diye`, `${sp} ka kitna dena hai`].forEach((q) => e([q], { k: 'info' })); }
+      EV_DONE.forEach(([add, fin]) => e([add, 'haan', fin], { k: 'done_task' }));
+      EV_BOUGHT.forEach((q) => e([q], { k: 'bought' }));
+    }
     if (t.modules.includes('jobs')) for (const q of INFO_JOBS) out.push({ trade: t.id, cat: 'query', say: [q], want: { k: 'info' } });
   }
   return out;
@@ -291,6 +335,13 @@ export function run(c: Case): Ran {
     case 'ask': ok = !effects.length && (firstReply.tone === 'ask' || (firstReply.tone === 'confirm' && firstReply.chips.length > 2)); break;
     case 'none': ok = !effects.length && !DIDNT.test(firstReply.en); break;
     case 'helpful': ok = !DIDNT.test(firstReply.en) && firstReply.tone !== 'error'; break;
+    case 'sale': ok = effects.some((e) => e.type === 'income' && e.income.amount === w.amt && !e.income.customerId); break;
+    case 'fix': ok = effects.some((e) => e.type === 'ledger' && e.entry.kind === 'reversal') && effects.some((e) => e.type === 'ledger' && e.entry.kind === 'credit' && e.entry.delta === w.amt && isWho(e.entry.customerId, w.who)); break;
+    case 'phone': ok = effects.some((e) => e.type === 'customer_info' && !!e.change.phone && isWho(e.customerId, w.who)); break;
+    case 'share': ok = !effects.length && r.out.some((o) => !!o.share && isWho(o.share, w.who)); break;
+    case 'page': ok = !effects.length && r.out.some((o) => o.page === w.page); break;
+    case 'done_task': ok = effects.some((e) => e.type === 'todo' && e.change.status === 'done'); break;
+    case 'bought': ok = effects.some((e) => e.type === 'purchase'); break;
   }
   // nothing said in passing may end up as the item: "— umm woh", "— aaya"
   const card = r.out.find((o) => o.tone === 'confirm')?.en ?? '';

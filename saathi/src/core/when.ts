@@ -120,7 +120,7 @@ function parseExtra(tokens: Token[], now: Date): Extra {
       const t = soon(MONTH.get(n)!, d2.d);
       if (t) { x.date = t; use(i, i + 2); continue; }
     }
-    if (d1 && (d1.ordinal || ['tareekh', 'tarikh', 'taarikh', 'tarik'].includes(raw(i + 1)))) {
+    if (d1 && (d1.ordinal || ['tareekh', 'tarikh', 'taarikh', 'tarik', 'tareek', 'taareek', 'taarik', 'tariq', 'date'].includes(raw(i + 1)))) {
       const t = d1.d >= today.getDate() ? on(today.getFullYear(), today.getMonth(), d1.d) : undefined;
       const later = t ?? on(today.getFullYear(), today.getMonth() + 1, d1.d) ?? on(today.getFullYear(), today.getMonth() + 2, d1.d);
       if (later) { x.date = later; use(i, i + (d1.ordinal ? 1 : 2)); continue; }

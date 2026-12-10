@@ -12,14 +12,14 @@ export const NOW = new Date(2026, 11, 10, 11, 0);
 export function sample(trade: TradeId): ShopData { return demoShop(trade, { ...seedData().settings, lang: 'hi' }, NOW.getTime()); }
 export function chat(s: ShopData, lines: string[]) {
   let state: EngineState = initialEngine('hi');
-  const out: { said: string; en: string; tone?: string; chips: string[]; effects: Effect[] }[] = [];
+  const out: { said: string; en: string; tone?: string; chips: string[]; effects: Effect[]; share?: string; page?: string }[] = [];
   for (const l of lines) {
     const ctx: WorkCtx = { ...s, locked: false, lockedBalance: false, preferred: 'hi', now: NOW };
     const text = process.env.RAW ? l : prepare(l, [...s.customers, ...s.suppliers]);
     const r = saathiStep(state, { kind: 'text', text, source: 'console', via: 'mic' }, ctx);
     for (const e of r.effects) s = applyOne(s, e);
     state = r.state;
-    out.push({ said: l, en: r.reply.en, tone: r.reply.tone, chips: (r.reply.chips ?? []).map((c) => c.label), effects: r.effects });
+    out.push({ said: l, en: r.reply.en, tone: r.reply.tone, chips: (r.reply.chips ?? []).map((c) => c.label), effects: r.effects, share: r.reply.share, page: r.reply.openPage });
   }
   return { s, out, state };
 }

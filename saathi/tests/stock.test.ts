@@ -16,7 +16,7 @@ for (const [said, want] of BOUGHT) {
   test(`bought: ${said}`, () => {
     const c = makeCtx();
     const asked = talk(c, said);
-    assert.match(asked.replies[0].en, /^Bought from .*Save it\? It goes in no customer's khata\.$/);
+    assert.match(asked.replies[0].en, /^Bought from .*Save it\? It won't go in any customer's khata\.$/);
     assert.equal(asked.effects.length, 0, 'saved before the yes');
     const t = talk(c, said, 'haan');
     const e = t.effects.find((x) => x.type === 'purchase');

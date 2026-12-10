@@ -15,6 +15,7 @@ import { bookingCfg, findService, isOn, jobCfg, planCfg, Service, Trade, tradeOf
 import { lookupProduct, matchCustomer } from './match';
 import { collectionList } from './collect';
 import { deliveryGroups, pausedOn, ruleFallsOn, ruleOf } from './deliveries';
+import { extraStep } from './extra';
 
 export interface WorkCtx extends EngineCtx {
   jobs?: Job[];
@@ -28,7 +29,8 @@ type Draft =
   | { k: 'booking'; b: Booking; who: Who; clash?: Booking }
   | { k: 'stage'; jobId: string; to: number }
   | { k: 'settle'; what: 'job' | 'booking'; id: string; due: number; customerId?: string; title: string; status?: Booking['status'] }
-  | { k: 'booking_status'; id: string; to: 'no_show' | 'cancelled' };
+  | { k: 'booking_status'; id: string; to: 'no_show' | 'cancelled' }
+  | { k: 'effects'; effects: Effect[]; ok: Reply; savedIds: string[] }; // ready-made changes, saved on a yes
 
 /** Who an order or booking is for: a customer, or a new name that becomes one on save. */
 type Who = { customer: Customer } | { name: string };
@@ -62,14 +64,14 @@ const TODO_WORDS = W('yaad remind reminder dilana call phone karna karni karne j
 const BRIEF = [/\b(aaj|today)\b.*\b(kya|kaun|kaunsa|plan|schedule|kaam|hai|brief)\b/i, /\bwhat'?s (on )?today\b/i, /\b(my|mera|meri) (day|din)\b/i, /^(today|aaj)\??$/i, /\bbrief\b/i];
 const STOP = W('ke ka ki ko ne se mein me par pe aur bhi to hai hain tha thi the ho hua liye liya lie wala wale wali ji please kal aaj parso tak tomorrow today by at on for the a an of is and order naya nayi new');
 
-const say = (lang: Lang, tone: Reply['tone'], en: string, hi: string, extra: Partial<Reply> = {}): Reply =>
+export const say = (lang: Lang, tone: Reply['tone'], en: string, hi: string, extra: Partial<Reply> = {}): Reply =>
   ({ lang, tone, en, text: lang === 'hi' ? hi : en, speech: lang === 'hi' ? hi : en, ...extra });
-const yesNo = (lang: Lang): Chip[] => [
+export const yesNo = (lang: Lang): Chip[] => [
   { label: lang === 'hi' ? '✓ Yes (Haan)' : '✓ Yes', value: 'haan', kind: 'yes' },
   { label: lang === 'hi' ? '✗ No (Nahi)' : '✗ No', value: 'nahi', kind: 'no' },
 ];
-const done = (state: EngineState, r: Reply, effects: Effect[] = []): Result => ({ state: { ...state, work: undefined, phase: { k: 'idle' }, queue: [] }, reply: r, effects });
-const ask = (state: EngineState, w: WorkPending): Result => ({ state: { ...state, work: w, phase: { k: 'idle' }, queue: [] }, reply: w.card, effects: [] });
+export const done = (state: EngineState, r: Reply, effects: Effect[] = []): Result => ({ state: { ...state, work: undefined, phase: { k: 'idle' }, queue: [] }, reply: r, effects });
+export const ask = (state: EngineState, w: WorkPending): Result => ({ state: { ...state, work: w, phase: { k: 'idle' }, queue: [] }, reply: w.card, effects: [] });
 
 const time = (at: number) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const dayWord = (at: number, now: number) => {
@@ -482,6 +484,7 @@ function confirm(state: EngineState, d: Draft, ctx: WorkCtx, source: Source): Re
     const hi = d.to === 'no_show' ? `${who} ${time(b.at)} ke ${b.service} ke liye nahi aaye. No-show mark karein?` : `${who} ka ${time(b.at)} ka ${b.service} cancel karein?`;
     return ask(state, { at: 'confirm', d, card: say(lang, 'confirm', en, hi, { chips: yesNo(lang) }) });
   }
+  if (d.k === 'effects') return ask(state, { at: 'confirm', d, card: say(lang, 'confirm', d.ok.en, d.ok.text, { chips: yesNo(lang) }) });
   // settle: handed over / came, and is there money to take?
   const who = nameOf(ctx, d.customerId) || ((ctx.bookings ?? []).find((x) => x.id === d.id)?.who ?? '');
   const head = d.what === 'job' ? [`${who}'s ${d.title} handed over.`, `${who} ka ${d.title} de diya.`] : [`${who}'s ${d.title} done.`, `${who} ka ${d.title} ho gaya.`];
@@ -501,6 +504,7 @@ function confirm(state: EngineState, d: Draft, ctx: WorkCtx, source: Source): Re
 function save(state: EngineState, d: Draft, ctx: WorkCtx, source: Source): Result {
   const lang = state.lang;
   const now = ctx.now?.getTime() ?? Date.now();
+  if (d.k === 'effects') return done(state, { ...d.ok, savedIds: d.savedIds }, d.effects);
   const effects: Effect[] = [];
   let customerId: string | undefined;
   if (d.k === 'job' || d.k === 'booking') {
@@ -736,7 +740,7 @@ export function chatter(state: EngineState, text: string, ctx: WorkCtx): Result 
 export function saathiStep(state: EngineState, input: Input, ctx: WorkCtx): Result {
   if (input.kind === 'cancel' && state.work) return done(state, say(state.lang, 'info', 'Nothing saved.', 'Kuch save nahi hua.'));
   if (input.kind === 'text' && state.phase.k === 'idle' && input.text.trim()) {
-    const r = workStep(state, input, ctx) ?? chatter(state, input.text, ctx);
+    const r = extraStep(state, input.text, ctx, input.source) ?? workStep(state, input, ctx) ?? chatter(state, input.text, ctx);
     if (r) return r;
   }
   return step({ ...state, work: undefined }, input, ctx);

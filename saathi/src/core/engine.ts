@@ -34,6 +34,7 @@ export interface EngineCtx extends Ctx {
 
 export interface Chip { sub?: string; label: string; value: string; kind?: 'yes' | 'no' | 'neutral' }
 
+export type Page = 'today' | 'todo' | 'stock' | 'plans' | 'jobs' | 'bookings' | 'people' | 'money' | 'collect' | 'settings';
 export interface Reply {
   text: string;            // in the language that was spoken
   en: string;              // the same in English (the card shows English, then `text` in brackets)
@@ -45,6 +46,7 @@ export interface Reply {
   showFallback?: boolean;  // two failures in a row → type-in box + quick form
   savedIds?: string[];     // for the 10 s Undo
   navigate?: string;       // customer id to open
+  openPage?: Page;         // a page of the app to show
   openDeliveries?: boolean; // show the repeat deliveries
   openTodos?: boolean;     // show the to-do list
   share?: string;          // customer id to share on WhatsApp
@@ -52,6 +54,7 @@ export interface Reply {
   shareTo?: string;        // the customer that text is for (their WhatsApp number, if known)
   openCollect?: boolean;   // show the list of people to collect from
   examples?: string[];
+  tips?: string[];         // sentences to try, shown as a list
   hint?: string;           // a line under the card, not read aloud ("say what it was for: 100 doodh, 100 bread")
 }
 
@@ -858,7 +861,7 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
     }
     case 'get_history': {
       const h = historyOf(ctx.ledger, c.id, p.period ?? null);
-      const when = (l: Lang) => (p.period ? periodText(l, p.period) : msg(l, 'lastEntries', { n: h.entries.length }));
+      const when = (l: Lang) => (p.period ? periodText(l, p.period) : !h.entries.length && (l === 'en' || l === 'hi') ? (l === 'en' ? 'recently' : 'haal mein') : msg(l, 'lastEntries', { n: h.entries.length }));
       const extra = { navigate: !ctx.locked ? c.id : undefined };
       if (!h.entries.length) return next({ ...state, phase: { k: 'idle' } }, reply(lang, 'ok', 'historyNone', { who, when: when(lang), amt: formatINR(h.balance) }, extra, { amt: amountSpeech(lang, h.balance) }, { when: when('en') }), [], ctx);
       const list = (l: Lang) => h.entries.slice(-6).map((e) => `${new Date(e.ts).toLocaleDateString(l === 'hi' || l === 'en' ? 'en-IN' : langInfo(l).bcp47, { day: 'numeric', month: 'short' })} ${e.delta > 0 ? '+' : '−'}${formatINR(Math.abs(e.delta))}${e.item ? ` ${e.item}` : ''}`).join('; ') + (h.entries.length > 6 ? ' …' : '');

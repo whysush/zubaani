@@ -1,7 +1,7 @@
 // Connects everything: input (the mic button / typing or Wispr Flow / the "Try these" list)
 // → engine → store effects → card + spoken read-back → listen for "haan".
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { EngineState, initialEngine, Input, Reply } from './core/engine';
+import { EngineState, initialEngine, Input, Page, Reply } from './core/engine';
 import { saathiStep } from './core/work';
 import { prepare } from './core/prepare';
 import { msg, spoken } from './core/lang/messages';
@@ -49,7 +49,7 @@ function loadQueue(): QueuedItem[] {
 export const AssistantContext = createContext<Assistant | null>(null);
 export const useAssistantCtx = () => useContext(AssistantContext)!;
 
-export function useAssistant(opts: { locked: boolean; surface: Source; onNavigate: (customerId: string) => void; onTodos?: () => void; onDeliveries?: () => void; onCollect?: () => void }): Assistant {
+export function useAssistant(opts: { locked: boolean; surface: Source; onNavigate: (customerId: string) => void; onTodos?: () => void; onDeliveries?: () => void; onCollect?: () => void; onPage?: (p: Page) => void }): Assistant {
   const [engine, setEngine] = useState<EngineState>(() => initialEngine(store.get().settings.lang));
   const engineRef = useRef(engine);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -98,6 +98,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     if (r.openDeliveries) optsRef.current.onDeliveries?.();
     if (r.openTodos) optsRef.current.onTodos?.();
     if (r.navigate) optsRef.current.onNavigate(r.navigate);
+    if (r.openPage) optsRef.current.onPage?.(r.openPage);
     const phoneOf = (id?: string) => store.get().customers.find((c) => c.id === id)?.phone;
     if (r.share) { openWhatsApp(statementText(store.get(), r.share, r.lang), phoneOf(r.share)); store.log('share_statement', d.customers.find((c) => c.id === r.share)?.name, optsRef.current.surface); }
     if (r.openCollect) optsRef.current.onCollect?.();

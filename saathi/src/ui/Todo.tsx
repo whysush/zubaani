@@ -432,12 +432,16 @@ export function DueAlert() {
   if (!x) return null;
   const hide = () => setDue(due.filter((id) => id !== x.id));
   return (
-    <div role="alert" data-testid="due-alert" className="mx-4 mt-3 flex items-center gap-3 rounded-3xl bg-ink py-3 pe-2 ps-5 text-white">
-      <Icon name="bell" size={20} />
-      <div className="min-w-0 flex-1 break-words text-[16px]">Now: {x.text}</div>
-      <button onClick={() => { store.snooze(x.id, Date.now() + 3600000); hide(); }} className="min-h-[44px] shrink-0 px-2 text-[14px] text-white/70"><T k="inHour" /></button>
-      <button onClick={() => { store.setTask(x.id, 'done'); hide(); }} className="min-h-[44px] shrink-0 rounded-full px-3 text-[15px] font-bold">Done</button>
-      <button onClick={hide} aria-label={t('close')} className="grid h-11 w-9 shrink-0 place-items-center text-white/70"><Icon name="close" size={18} /></button>
+    <div role="alert" data-testid="due-alert" className="mx-4 mt-3 rounded-3xl bg-ink py-3 pe-2 ps-5 text-white">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 shrink-0"><Icon name="bell" size={20} /></span>
+        <div className="min-w-0 flex-1 break-words text-[16px] font-semibold">Now: {x.text}</div>
+        <button onClick={hide} aria-label={t('close')} className="-mt-2 grid h-11 w-9 shrink-0 place-items-center text-white/70"><Icon name="close" size={18} /></button>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center justify-end gap-1">
+        <button onClick={() => { store.snooze(x.id, Date.now() + 3600000); hide(); }} className="min-h-[44px] px-3 text-[14px] text-white/70"><T k="inHour" /></button>
+        <button onClick={() => { store.setTask(x.id, 'done'); hide(); }} className="min-h-[44px] rounded-full bg-white px-4 text-[15px] font-bold text-ink">Done</button>
+      </div>
     </div>
   );
 }

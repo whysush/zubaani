@@ -294,6 +294,8 @@ const ON_LIST = [/^(?:add|put|note)\s+/i, /^(?:kaam ki list|list) (?:mein|me|mai
 /** The sentence without its date, "remind me to" and so on, keeping the speaker's own words and spelling. */
 export function todoText(original: string, tokens: Token[], drop: Set<number>, dates: Set<number>): string {
   const gone = new Set(drop);
+  // "yaad dila dena", "yaad dila do": the helper verb goes with the phrase
+  for (const i of drop) if (/^(?:dila|dilaa|dilana|dilaana)$/.test(tokens[i]?.raw ?? '') && /^(?:dena|do|dijiye|dijie|dena ji)$/.test(tokens[i + 1]?.raw ?? '')) gone.add(i + 1);
   for (const i of dates) {
     gone.add(i);
     for (let k = i - 1; k >= 0 && BEFORE.has(tokens[k].raw) && !gone.has(k); k--) gone.add(k);

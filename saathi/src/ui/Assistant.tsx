@@ -289,6 +289,12 @@ export function AssistantCard({ source }: { source: Source }) {
           <div className="space-y-2">{r.examples.map((e, i) => <div key={e} className="rounded-2xl bg-fill px-4 py-3 text-[15px]">“{msg('en', `ex${i + 1}`)}”{r.lang !== 'en' && <span className="text-muted"> (<bdi>{e}</bdi>)</span>}</div>)}</div>
         </div>
       )}
+      {r.tips && (
+        <div className="mt-4">
+          <div className="sec">Try saying</div>
+          <div className="space-y-2">{r.tips.map((e) => <div key={e} className="rounded-2xl bg-fill px-4 py-3 text-[15px]">{e}</div>)}</div>
+        </div>
+      )}
       {r.showFallback && <QuickForm source={source} />}
       {yesNo.some((c) => c.kind === 'yes') && <div className="mt-4 text-center text-[12px] text-muted">You can also just say “haan”.{r.heard && (a.heardBy === 'browser' || a.heardBy === 'cloud') && <span data-testid="heard-online"> {t('heardOnline')}</span>}</div>}
       {!yesNo.some((c) => c.kind === 'yes') && r.heard && (a.heardBy === 'browser' || a.heardBy === 'cloud') && <div data-testid="heard-online" className="mt-4 text-center text-[12px] text-muted">{t('heardOnline')}</div>}

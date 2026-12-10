@@ -48,6 +48,12 @@ export default function App() {
     onCollect: () => { setMoney('collect'); go('money'); },
     onDeliveries: () => { go('work'); setPart('plans'); },
     onTodos: () => { go('work'); setPart('todo'); },
+    onPage: (p) => {
+      if (p === 'settings') { go('today'); setSettings(true); }
+      else if (p === 'collect' || p === 'money') { setMoney(p === 'collect' ? 'collect' : 'in'); go('money'); }
+      else if (p === 'today' || p === 'people') go(p);
+      else { go('work'); setPart(p); }
+    },
   });
   const ready = !!shop.profile?.setUp;
   const app = ready
