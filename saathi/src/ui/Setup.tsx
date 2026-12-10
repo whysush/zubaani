@@ -43,8 +43,8 @@ export function Setup() {
       <div className="px-6 pt-5"><div className="h-1 w-full rounded-full bg-line"><div className="h-full w-[20%] rounded-full bg-ink" /></div></div>
       <div className="flex flex-1 flex-col px-6 pt-12">
         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-ink text-white"><Icon name="mic" size={24} /></span>
-        <h1 className="mt-8 text-[34px] font-bold leading-[1.15] tracking-[-0.02em]">Say it in your language. Saathi keeps the book.</h1>
-        <p className="mt-3 text-[15px] text-muted">Boliye. Hisaab Saathi rakhega.</p>
+        <h1 className="mt-8 text-[34px] font-bold leading-[1.15] tracking-[-0.02em]">Say it in your language. Zubaani keeps the book.</h1>
+        <p className="mt-3 text-[15px] text-muted">Boliye. Hisaab Zubaani rakhega.</p>
         <ul className="mt-8 space-y-3.5 text-[17px]">
           {([['person', 'People and khata'], ['calendar', 'Orders and appointments'], ['cash', 'Money in'], ['bell', 'Reminders']] as [IconName, string][]).map(([icon, text]) => (
             <li key={text} className="flex items-center gap-4"><Icon name={icon} size={20} stroke={1.7} />{text}</li>
@@ -129,7 +129,7 @@ export function Setup() {
             <Label text="UPI ID"><input data-testid="upi" value={v.upi} maxLength={60} autoCapitalize="off" onChange={(e) => setV({ ...v, upi: e.target.value.trim() })} placeholder="e.g. riya@okaxis" className="field" /></Label>
             {!upiOk ? <p role="alert" className="mt-2 text-[14px] text-red-700">That does not look like a UPI ID (name@bank).</p>
               : v.upi.trim() ? <p className="mt-2 flex items-center gap-1.5 text-[14px] text-muted"><Icon name="tick" size={16} />Looks right. Used for QR codes in reminders.</p>
-              : <p className="mt-2 text-[14px] text-muted">For payment QR codes and links in reminders. Saathi never touches the money.</p>}
+              : <p className="mt-2 text-[14px] text-muted">For payment QR codes and links in reminders. Zubaani never touches the money.</p>}
           </div>
           <div>
             <Label text="Your WhatsApp number"><input data-testid="wa" type="tel" inputMode="tel" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} placeholder="e.g. 98765 43210" className="field" /></Label>

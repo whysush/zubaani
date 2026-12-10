@@ -440,7 +440,7 @@ export function SettingsTab() {
         </details>
         <details>
           <summary className="flex min-h-[60px] cursor-pointer list-none items-center gap-3 py-2.5">
-            <span className="min-w-0 flex-1"><span className="block text-[17px]">Words Saathi has learned</span><span className="block text-[14px] text-muted">{shop.learned[0] ? `e.g. ${shop.learned[0].word} = ${shop.learned[0].label}` : 'None yet'}</span></span>
+            <span className="min-w-0 flex-1"><span className="block text-[17px]">Words Zubaani has learned</span><span className="block text-[14px] text-muted">{shop.learned[0] ? `e.g. ${shop.learned[0].word} = ${shop.learned[0].label}` : 'None yet'}</span></span>
             <span className="text-[15px] text-muted">{shop.learned.length}</span><Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" />
           </summary>
           {shop.learned.length > 0 && <ul className="pb-3">{shop.learned.map((l) => <li key={l.word} className="flex items-center justify-between gap-2 py-1"><span className="min-w-0 text-[15px]">“{l.word}” = {l.label}{l.price !== undefined ? ` · ${formatINR(l.price)}` : ''}</span><button data-testid="forget-word" aria-label={`${t('remove')}: ${l.word}`} onClick={() => store.forgetWord(l.word)} className="grid h-11 w-11 shrink-0 place-items-center text-muted"><Icon name="trash" size={16} /></button></li>)}</ul>}
@@ -461,7 +461,7 @@ export function SettingsTab() {
       <button data-testid="start-empty" onClick={async () => { if (confirm(t('eraseSure')) && (await askPin('erase'))) store.startEmpty(); }} className="block w-full rounded-[22px] bg-fill px-4 py-4 text-start">
         <span className="block text-[17px] font-bold">Clear all data</span><span className="block text-[14px] text-muted">Cannot be undone</span>
       </button>
-      <p className="text-center text-[13px] text-muted">Saathi by Zubaani · everything stays on this phone</p>
+      <p className="text-center text-[13px] text-muted">Zubaani · everything stays on this phone</p>
     </div>
   );
 }

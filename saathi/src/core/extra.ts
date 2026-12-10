@@ -18,8 +18,8 @@ const W = (s: string) => new Set(s.split(/\s+/).filter(Boolean).map(norm));
 const DAY = 86400000;
 
 const HELP = /^(?:help|madad|help karo|madad karo|(?:tum|aap|ap|tu) (?:kya kya|kya) kar (?:sakte|sakti|sakta) (?:ho|hain|hai)|kya kya kar sakte ho|what can you do|what do you do|how does (?:this|it) work|kaise (?:use|istemal) (?:karu|karun|karen|kare)|(?:kya|kaise) bolu|kya bol sakte hain)\b/;
-const THANKS = /^(?:thank you|thanks|thank u|thanku|thnx|shukriya|dhanyavaad|dhanyawad|dhanyavad|bahut (?:badhiya|accha|achha)|great|nice|good job|very good|badhiya|shabash)(?: (?:ji|bhai|saathi|sathi|yaar|so much|very much))*$/;
-const HELLO = /^(?:hi|hello|hey|helo|namaste|namaskar|ram ram|jai shri krishna|salaam|good (?:morning|afternoon|evening)|kya haal hai|kaise ho|kaisi ho|how are you|suprabhat)(?: (?:ji|bhai|saathi|sathi|yaar|dost))*$/;
+const THANKS = /^(?:thank you|thanks|thank u|thanku|thnx|shukriya|dhanyavaad|dhanyawad|dhanyavad|bahut (?:badhiya|accha|achha)|great|nice|good job|very good|badhiya|shabash)(?: (?:ji|bhai|saathi|sathi|zubaani|yaar|so much|very much))*$/;
+const HELLO = /^(?:hi|hello|hey|helo|namaste|namaskar|ram ram|jai shri krishna|salaam|good (?:morning|afternoon|evening)|kya haal hai|kaise ho|kaisi ho|how are you|suprabhat)(?: (?:ji|bhai|saathi|sathi|zubaani|yaar|dost))*$/;
 
 const PHONE_WORDS = W('number no phone mobile contact whatsapp nambar namber');
 const NUMBER_WORDS = W('number nambar namber numbar contact');
@@ -228,7 +228,7 @@ export function extraStep(state: EngineState, raw: string, ctx: WorkCtx, source:
   // supplier money: there are no supplier accounts, so say so plainly
   const sup = !s.customer && !s.many ? supplierIn(s.toks, ctx.suppliers ?? []) : undefined;
   if (sup && !/\b(?:maal|mal|saman|samaan|stock|kharida|kharide|mangaya|mangwaya|kal|parso|baje|karna|karni|karne|yaad|remind|phone|call|milna|jaana|jana|lana|tomorrow|wala|wali|kaam)\b/.test(s.text) && (amount || /\b(?:dena|dene|owe|udhaar|udhar|baaki|kitna)\b/.test(s.text))) {
-    return done({ ...state, missed: raw }, say(lang, 'info', `Saathi keeps accounts for customers, not suppliers, so nothing is saved for ${sup.name}. Save it as a to-do?`, `Saathi grahakon ka khata rakhta hai, supplier ka nahi, isliye ${sup.name} ke liye kuch save nahi hua. Kaam ki list mein daal doon?`, {
+    return done({ ...state, missed: raw }, say(lang, 'info', `Zubaani keeps accounts for customers, not suppliers, so nothing is saved for ${sup.name}. Save it as a to-do?`, `Zubaani grahakon ka khata rakhta hai, supplier ka nahi, isliye ${sup.name} ke liye kuch save nahi hua. Kaam ki list mein daal doon?`, {
       chips: [{ label: lang === 'hi' ? 'Save as a to-do (Kaam mein daalein)' : 'Save as a to-do', value: '+todo', kind: 'neutral' }],
     }));
   }
@@ -265,7 +265,7 @@ export function extraStep(state: EngineState, raw: string, ctx: WorkCtx, source:
 
   // shop expenses: "bijli ka bill 1200 diya", "kiraya 8000 diya", "paid 500 for transport"
   if (amount && !s.customer && /\b(?:bijli|light bill|electricity|kiraya|kiraaya|rent|salary|tankhwah|pagaar|pagar|staff|naukar|transport|bhada|bhaada|petrol|diesel|chai paani|kharcha|kharche|expense|expenses|gas cylinder|internet|recharge|tax)\b/.test(s.text) && !/\b(?:yaad|remind|karna|dena hai|bharna hai|kal|baje)\b/.test(s.text)) {
-    return done({ ...state, missed: raw }, say(lang, 'info', `Saathi doesn't keep shop expenses yet, so nothing is saved. Save it as a to-do instead?`, `Saathi abhi dukaan ka kharcha nahi rakhta, isliye kuch save nahi hua. Kaam ki list mein daal doon?`, {
+    return done({ ...state, missed: raw }, say(lang, 'info', `Zubaani doesn't keep shop expenses yet, so nothing is saved. Save it as a to-do instead?`, `Zubaani abhi dukaan ka kharcha nahi rakhta, isliye kuch save nahi hua. Kaam ki list mein daal doon?`, {
       chips: [{ label: lang === 'hi' ? 'Save as a to-do (Kaam mein daalein)' : 'Save as a to-do', value: '+todo', kind: 'neutral' }],
     }));
   }

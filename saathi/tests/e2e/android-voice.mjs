@@ -1,4 +1,4 @@
-// The Saathi Android app (debug build) on an emulator: the speech models inside the app get
+// The Zubaani Android app (debug build) on an emulator: the speech models inside the app get
 // ready with no internet, and a spoken sentence (a recorded clip as the microphone) becomes the card.
 //   ADB_SERIAL=emulator-5580 node saathi/tests/e2e/android-voice.mjs
 import { execFileSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import WebSocket from 'ws';
 
 const serial = process.env.ADB_SERIAL ?? '';
 if (!serial.startsWith('emulator-')) { console.error('Set ADB_SERIAL to an emulator.'); process.exit(2); }
-const P = 'io.github.whysush.zubaani.saathi';
+const P = 'io.github.whysush.zubaani';
 const adb = (...a) => execFileSync(`${homedir()}/Android/Sdk/platform-tools/adb`, ['-s', serial, ...a], { encoding: 'utf8', maxBuffer: 1e8, timeout: 120000 });
 const sh = (c) => adb('shell', c).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

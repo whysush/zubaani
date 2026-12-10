@@ -1,6 +1,6 @@
-# Saathi for Android
+# Zubaani for Android
 
-The Saathi app is the web app wrapped with Capacitor (app id `io.github.whysush.zubaani.saathi`, Android 7 or newer).
+The Zubaani app is the web app wrapped with Capacitor (app id `io.github.whysush.zubaani`, Android 7 or newer).
 
 Speech is turned into text on the phone by two offline models that ship inside the APK and run on ONNX Runtime:
 

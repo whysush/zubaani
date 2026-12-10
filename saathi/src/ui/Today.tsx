@@ -83,7 +83,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
     ...(l.job ? [{ key: 'job', label: `Take your first ${l.job.one.toLowerCase()}`, done: (shop.jobs ?? []).length > 0, act: 'order' as const }] : []),
     ...(l.booking ? [{ key: 'book', label: `Book an ${l.booking.one.toLowerCase()}`.replace(/\ban ([^aeiou])/i, 'a $1'), done: (shop.bookings ?? []).length > 0, act: 'booking' as const }] : []),
     ...(l.on('todo') ? [{ key: 'todo', label: 'Add a to-do', done: shop.tasks.length > 0, act: 'todo' as const }] : []),
-    { key: 'voice', label: 'Say something to Saathi: tap “Tap to speak”', done: said },
+    { key: 'voice', label: 'Say something to Zubaani: tap “Tap to speak”', done: said },
     ...(l.on('khata') ? [{ key: 'upi', label: 'Add your UPI ID for payment links', done: !!shop.settings.upiId, go: 'settings' as const }] : []),
   ];
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('saathi:start-hidden') === '1'; } catch { return false; } });
@@ -102,7 +102,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
   const sections: Record<string, React.ReactNode> = {
     brief: l.on('brief') && !empty && (
       <section key="brief" data-testid="brief" className="rounded-[28px] bg-fill px-6 pb-[18px] pt-6">
-        <div className="mb-2 flex items-center gap-2 text-[13px] font-bold uppercase tracking-[.06em] text-muted"><Icon name="spark" size={14} />Saathi says</div>
+        <div className="mb-2 flex items-center gap-2 text-[13px] font-bold uppercase tracking-[.06em] text-muted"><Icon name="spark" size={14} />Zubaani says</div>
         <p className="text-[20px] font-medium leading-[1.4]">{bold(b.en)}</p>
         {b.text !== b.en && <p className="mt-2 text-[15px] leading-normal text-muted">{b.text}</p>}
         <div className="-ms-3 mt-3 flex flex-wrap gap-1">
@@ -211,7 +211,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
       <section>
         <div className="text-[15px] text-muted">{date}</div>
         <h1 className="title mt-1">{empty ? 'Welcome' : greeting(new Date(now).getHours())}{first ? `, ${first}` : ''}</h1>
-        {empty && <p className="mt-3 text-[18px] leading-snug text-muted">I’m Saathi, your shop helper. Tell me what happens and I keep the book, remind you, and tell you what’s next.</p>}
+        {empty && <p className="mt-3 text-[18px] leading-snug text-muted">I’m Zubaani, your shop helper. Tell me what happens and I keep the book, remind you, and tell you what’s next.</p>}
 
         <div data-testid="quick" className="mt-6 grid grid-cols-4 gap-2">
           {actions.map((x) => (
@@ -277,7 +277,7 @@ function QuickPanel({ action, close }: { action: Action; close: () => void }) {
       <form onSubmit={(e) => { e.preventDefault(); add(); }}>
         <h3 className="mb-3 text-[18px] font-bold">New to-do</h3>
         <input data-testid="quick-todo-input" autoFocus value={todo} onChange={(e) => setTodo(e.target.value)} placeholder="Kal 11 baje bank jaana hai" className="field" />
-        <p className="mt-2 text-[14px] text-muted">Say or type a day and time in it, like “kal 5 baje”, and Saathi reminds you.</p>
+        <p className="mt-2 text-[14px] text-muted">Say or type a day and time in it, like “kal 5 baje”, and Zubaani reminds you.</p>
         <button disabled={!todo.trim()} className="btn-main btn-big mt-4 w-full">Add to-do</button>
       </form>
     );

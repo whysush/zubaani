@@ -1,6 +1,6 @@
 {
-  "name": "Zubaani Saathi — voice assistant for small businesses",
-  "short_name": "Saathi",
+  "name": "Zubaani — voice assistant for small businesses",
+  "short_name": "Zubaani",
   "description": "Speak to run your small business: customers, money, orders, bookings and daily tasks, in 12 Indian languages",
   "start_url": "./",
   "scope": "./",

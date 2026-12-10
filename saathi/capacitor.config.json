@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.whysush.zubaani.saathi",
-  "appName": "Saathi",
+  "appId": "io.github.whysush.zubaani",
+  "appName": "Zubaani",
   "webDir": "dist-apk",
   "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
   "server": { "androidScheme": "https" }

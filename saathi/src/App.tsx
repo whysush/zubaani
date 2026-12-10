@@ -114,7 +114,7 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
       {sheet && <div aria-hidden className="absolute inset-0 z-10 bg-black/[.28]" />}
       <div className="relative z-20 shrink-0 bg-white">
         {sheet && (
-          <div role="dialog" aria-label="Saathi" className="sheet-in absolute inset-x-0 bottom-full max-h-[min(70vh,600px)] overflow-y-auto rounded-t-[32px] bg-white px-6 pb-4 pt-3 shadow-sheet">
+          <div role="dialog" aria-label="Zubaani" className="sheet-in absolute inset-x-0 bottom-full max-h-[min(70vh,600px)] overflow-y-auto rounded-t-[32px] bg-white px-6 pb-4 pt-3 shadow-sheet">
             <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-[#DDD]" />
             <AssistantCard source="app" /><LevelMeter /><VoiceSetup />
           </div>
@@ -243,9 +243,9 @@ function SidePanel({ onPick }: { onPick: () => void }) {
   };
   return (
     <aside className="flex w-full max-w-[420px] flex-col">
-      <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ink text-white"><Icon name="mic" size={20} /></span><span className="text-[18px] font-bold">Saathi <span className="font-normal text-muted">by Zubaani</span></span></div><ModeToggle big /></div>
-      <h1 className="mt-7 text-[40px] font-bold leading-[1.15] tracking-[-0.03em]">Say it in your language. Saathi keeps the book.</h1>
-      <p className="mt-3.5 text-[17px] leading-normal text-[#555]">A voice assistant for small Indian businesses. Describe your business and Saathi suggests the parts you need. Nothing is saved until you say yes.</p>
+      <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ink text-white"><Icon name="mic" size={20} /></span><span className="text-[18px] font-bold">Zubaani</span></div><ModeToggle big /></div>
+      <h1 className="mt-7 text-[40px] font-bold leading-[1.15] tracking-[-0.03em]">Say it in your language. Zubaani keeps the book.</h1>
+      <p className="mt-3.5 text-[17px] leading-normal text-[#555]">A voice assistant for small Indian businesses. Describe your business and Zubaani suggests the parts you need. Nothing is saved until you say yes.</p>
       {sample && shop.profile?.setUp && (
         <>
           <div className="sec mt-9">Try a sentence ({trade.short})</div>
