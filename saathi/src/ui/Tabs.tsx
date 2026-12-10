@@ -16,6 +16,7 @@ import { VoiceSettings } from './Voice';
 import { Avatar, Field, Group, Icon, Switch, Title } from './kit';
 import { Lang, LANGS } from '../core/lang/langs';
 import { native } from '../voice/native';
+import { onlineSpeechAvailable } from '../voice/mic';
 import { T, useT } from '../useT';
 import { CustomerTodos, dueLabel } from './Todo';
 import { howOften, isActive, withAmount } from '../core/deliveries';
@@ -406,6 +407,7 @@ export function SettingsTab() {
           if (!ok) setNote(t('alertsNo'));
         }} />}
         <Toggle on={shop.settings.autoSendFlow} onClick={() => toggle('autoSendFlow')} title="Send dictated text by itself" sub="For Wispr Flow and keyboard dictation" />
+        {onlineSpeechAvailable() && <Toggle on={shop.settings.onlineSpeech !== false} onClick={() => put({ onlineSpeech: shop.settings.onlineSpeech === false })} title="Better speech when online" sub={`Uses Google's speech service while you have internet. Offline, speech stays on this ${native ? 'phone' : 'device'}.`} />}
         {native && <Toggle on={!!shop.settings.lockMic} title={t('lockMic')} onClick={async () => put({ lockMic: (await native!.setLockMic({ on: !shop.settings.lockMic })).on })} />}
         {native && <Toggle on={!!shop.settings.bubble} title={t('bubble')} onClick={async () => put({ bubble: (await native!.setBubble({ on: !shop.settings.bubble })).on })} />}
       </Group>

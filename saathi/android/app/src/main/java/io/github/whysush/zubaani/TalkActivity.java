@@ -10,7 +10,7 @@ abstract class TalkActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ZubaaniPlugin.class);
         super.onCreate(savedInstanceState);
-        Insets.apply(this);
+        Insets.apply(this, false);
         bridge.getWebView().setBackgroundColor(Color.TRANSPARENT);
     }
 }

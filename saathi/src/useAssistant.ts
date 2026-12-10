@@ -13,7 +13,7 @@ import { speak, stopSpeaking, warmSpeech } from './voice/speak';
 import { builtInSupported, checkPack, downloadEars } from './voice/builtin';
 import { BUNDLED } from './voice/modelStore';
 import { native } from './voice/native';
-import { declineOffer, HeardBy, MicOutcome, useHoldToTalk } from './voice/mic';
+import { declineOffer, HeardBy, MicOutcome, setOnlineSpeech, useHoldToTalk } from './voice/mic';
 import { openWhatsApp, statementText } from './statement';
 import { corrected, micPressed, turn as pilotTurn } from './pilot';
 import { checkWispr, wisprAvailable, wisprTranscribe } from './voice/wispr';
@@ -80,7 +80,13 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     if (engineRef.current.phase.k === 'idle' && !engineRef.current.work) engineRef.current = { ...engineRef.current, lang: d.settings.lang };
     const startsFlow = engineRef.current.phase.k === 'idle' && !engineRef.current.work;
     const before = engineRef.current;
-    const res0 = saathiStep(before, input, ctx);
+    let res0 = saathiStep(before, input, ctx);
+    // inside the Android app there is no address bar: the mic is allowed in the phone's settings
+    if (native && input.kind === 'audio_error' && input.error === 'denied') {
+      const en = 'The mic is blocked. Allow it in your phone: Settings → Apps → Zubaani → Permissions → Microphone.';
+      const hi = 'Mic band hai. Phone mein allow kariye: Settings → Apps → Zubaani → Permissions → Microphone.';
+      res0 = { ...res0, reply: { ...res0.reply, en, text: res0.reply.lang === 'hi' ? hi : res0.reply.lang === 'en' ? en : res0.reply.text, speech: res0.reply.lang === 'hi' ? hi : res0.reply.lang === 'en' ? en : res0.reply.speech } };
+    }
     commit(res0, startsFlow, via, mine, d);
   }, []);
 
@@ -165,12 +171,20 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
       if (!text) { run({ kind: 'audio_error', error: 'empty' }, 'mic'); return; }
       run({ kind: 'text', text, source: optsRef.current.surface, alternatives: text === o.text ? o.alternatives : undefined, via: 'mic' }, 'mic');
     } else if (o.kind === 'offline') queueOffline({ blob: o.blob });
+    else if (o.kind === 'retry') {
+      const l = store.get().settings.lang;
+      const en = 'The internet dropped. I switched to offline: please say it again.', hi = 'Internet chala gaya. Offline kar diya: dobara boliye.';
+      setReply({ lang: l, tone: 'info', en, text: l === 'hi' ? hi : en });
+      if (store.get().settings.speak) speak(l === 'hi' ? hi : en, l);
+    }
     else {
       run({ kind: 'audio_error', error: o.error }, 'mic');
       if (o.offer) setVoiceSetup(true);
     }
   }, [run]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const onlineSpeech = useShop().settings.onlineSpeech !== false;
+  useEffect(() => { setOnlineSpeech(onlineSpeech); }, [onlineSpeech]);
   const mic = useHoldToTalk(onMic, lang);
   useEffect(() => { if (mic.listening) micPressed(); }, [mic.listening]);
   const micRef = useRef(mic);

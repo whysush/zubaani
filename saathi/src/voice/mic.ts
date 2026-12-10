@@ -19,6 +19,7 @@ export type MicOutcome =
   | { kind: 'text'; text: string; alternatives: string[]; blob?: Blob; by?: HeardBy }
   | { kind: 'error'; error: MicError; offer?: boolean } // offer: the built-in voice may do better
   | { kind: 'offline'; blob?: Blob }
+  | { kind: 'retry' } // the internet went away mid-sentence: offline from now, say it again
   | { kind: 'setup' } // nothing here can hear yet: offer the built-in voice
   | { kind: 'none' }; // nobody answered the "yes or no?" window: say nothing
 
@@ -90,6 +91,16 @@ async function toPcm(chunks: Blob[]): Promise<Float32Array> {
  * the end. So there, "it is running" comes from the recorder's start event, and the level
  * and the pause from listening along. The text still comes from the recording itself.
  */
+// Online first: Google's recogniser while online (better with noisy Hinglish): Android's in the
+// app, the browser's in Chrome and Edge. Offline, the models inside the app or downloaded to
+// the browser. A dropped connection switches to offline for a few minutes. Brave claims a
+// recogniser but it never works, and Firefox has none: they stay offline.
+let preferOnline = true;
+let onlineDownUntil = 0;
+export const setOnlineSpeech = (on: boolean) => { preferOnline = on; };
+const isBrave = () => typeof navigator !== 'undefined' && 'brave' in navigator;
+export const onlineSpeechAvailable = () => !!native || (typeof window !== 'undefined' && !!SRClass() && !isBrave());
+const useOnline = () => preferOnline && onlineSpeechAvailable() && navigator.onLine && Date.now() > onlineDownUntil;
 const piecesAreLate = () => /Firefox\//.test(navigator.userAgent) || !!native;
 // (The Android app too: decoding the whole recording again every quarter second is slow in its
 // web view, so the end of a sentence was noticed a second late. The live level is enough there.)
@@ -222,6 +233,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       const [text = '', ...alternatives] = r.alternatives;
       if (text) tell({ kind: 'text', text, alternatives, by: 'phone' });
       else if (auto || r.error === 'cancelled') tell({ kind: 'none' });
+      else if (r.error === 'network' && builtInSupported()) { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry' }); }
       else if (r.error === 'network') tell({ kind: 'offline' });
       else tell({ kind: 'error', error: r.error === 'unsupported' ? 'unsupported' : 'empty' });
       return;
@@ -232,6 +244,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     const broken = s.error === 'service-not-allowed' || s.error === 'language-not-supported' || (s.error === 'network' && navigator.onLine);
     if (text) tell({ kind: 'text', text, alternatives: s.alts, blob, by: 'browser' });
     else if (auto && !text) tell({ kind: 'none' });
+    else if (s.error === 'network' && packState(s.lang).status === 'ready') { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry' }); }
     else if (s.micError) tell({ kind: 'error', error: s.micError });
     else if (broken && canOffer(s.lang)) tell({ kind: 'setup' });
     else if (s.error === 'not-allowed') tell({ kind: 'error', error: 'denied' });
@@ -279,6 +292,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       if (gaveUp()) return;
       s.own = packState(s.lang).status === 'ready';
     }
+    if (s.own && useOnline()) s.own = false;
     // a recording for Wispr needs the microphone too, so it is one or the other
     const Rec = native || s.own || wisprAvailable() ? undefined : SRClass();
     const pack = packState(s.lang);

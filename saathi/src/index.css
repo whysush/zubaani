@@ -51,7 +51,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   .amount { @apply text-[52px] font-bold leading-none tracking-[-0.02em] tabular-nums; }
 }
 
-.safe-area { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.safe-area { padding: max(env(safe-area-inset-top), var(--sat, 0px)) env(safe-area-inset-right) max(env(safe-area-inset-bottom), var(--sab, 0px)) env(safe-area-inset-left); }
 /* listening: two soft rings around the mic */
 @keyframes ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.55); opacity: 0; } }
 .ring { animation: ring 1.8s ease-out infinite; }

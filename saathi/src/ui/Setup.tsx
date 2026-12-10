@@ -114,12 +114,12 @@ export function Setup() {
         <Body>
           <textarea data-testid="describe" aria-label="What does your business do?" autoFocus value={v.description} maxLength={400} rows={4} onChange={(e) => { setV({ ...v, description: e.target.value }); setPicked(null); }}
             placeholder="e.g. Tiffin service, 30 daily customers, monthly billing. Tip: use your keyboard’s mic to say it." className="field resize-none !rounded-3xl !p-5 text-[18px] leading-relaxed" />
-          <div>
+          {!DELIVERED && <div>
             <div className="sec">Or tap an example</div>
             <div>
               {EXAMPLES.map((e) => <button key={e} onClick={() => { setV({ ...v, description: e }); setPicked(null); }} className="block w-full border-b border-line py-3 text-start text-[15px] last:border-0">“{e}”</button>)}
             </div>
-          </div>
+          </div>}
         </Body>
       )}
 

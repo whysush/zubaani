@@ -32,7 +32,9 @@ const TOTAL = /\b(?:total|kul|sab mila(?:ke|kar)|saara|sara|overall|poora|pura)\
 const ALL_WORDS = /\b(?:pura|poora|pure|poore|sara|saara|sare|saare|full|all|everything|clear|cleared|settle|settled|saaf|chukta|chuka|khatam)\b/;
 const PAID_WORDS = /\b(?:aa gaya|aa gaye|aagaya|mil gaya|mil gaye|de diya|de diye|diya|diye|chuka diya|chukaya|clear ho gaya|clear kar diya|clear karo|saaf ho gaya|saaf karo|settle ho gaya|settle karo|settled|paid|cleared|mark)\b/;
 const MONEY_WORDS = /\b(?:paisa|paise|hisaab|hisab|khata|account|payment|udhaar|udhar|baaki|dues|balance)\b/;
-const SALE = /\b(?:bikri|bikri hui|sale|sales|sold|becha|bechi|beche|bech diya|galla|gallah|counter|nagad bikri|cash sale|dhanda|dhandha|kamai|kamaai|income)\b/;
+const SALE = /\b(?:bikri|bikri hui|sale|sales|sold|becha|bechi|beche|bech diya|galla|gallah|galle|counter|nagad bikri|cash sale|dhanda|dhandha|kamai|kamaai|income)\b/;
+/** money earned without a sale or a customer: "aaj 1000 rupay kamaye", "made 1500 today", "aaj 1000 aaye" */
+const EARNED = /\b(?:kamaye|kamaya|kamayi|kamaaye|kamaaya|kamaayi|kamaae|kamae|kamaai|kamaee|kamaai hui|kamai hui|kama liye|kama liya|earned|earn|made|aamdani|amdani)\b|\b(?:aaj|today)\b.*\b(?:aaye|aaya|aayi|aa gaye|aa gaya|mile|mila|came in)\b/;
 const QUESTION = /\b(?:kitna|kitni|kitne|how much|how many|what|kya|batao|bolo|dikhao|show|total|hua|hui|huye)\b/;
 const UPI = /\b(?:upi|gpay|phonepe|paytm|online|qr|scan|google pay|bhim)\b/;
 const PERIOD: [RegExp, 'today' | 'yesterday' | 'week' | 'month' | 'lastmonth'][] = [
@@ -233,16 +235,18 @@ export function extraStep(state: EngineState, raw: string, ctx: WorkCtx, source:
     }));
   }
 
-  // cash sales: "aaj 500 ki bikri hui", "cash sale 300", "GPay se 200 ka saman becha"
-  if (amount && SALE.test(s.text) && !s.customer && !s.many && !/\b(?:kitna|kitni|kitne|how much|what)\b/.test(s.text)) {
+  // cash sales and earnings: "aaj 500 ki bikri hui", "cash sale 300", "aaj 1000 rupay kamaye"
+  const sold = SALE.test(s.text);
+  if (amount && (sold || EARNED.test(s.text)) && !s.customer && !s.many && !/\b(?:kitna|kitni|kitne|how much|what)\b/.test(s.text) && !/\b(?:yaad|remind|kal tak|baje)\b/.test(s.text)) {
     const value = amount;
     if (value > 0 && value <= 10000000) {
       const mode = UPI.test(s.text) ? 'upi' : 'cash';
       const day = /\b(?:kal|yesterday)\b/.test(s.text) ? now - DAY : now;
-      const inc: Income = { id: newId('i'), at: day, amount: value, what: 'Sale', mode, source };
+      const inc: Income = { id: newId('i'), at: day, amount: value, what: sold ? 'Sale' : 'Earnings', mode, source };
       const how = mode === 'upi' ? 'UPI' : 'cash';
-      return confirmCard(state, `Sale: ${formatINR(value)}, ${how}${day !== now ? ', yesterday' : ''}. Save it?`, `Bikri: ${formatINR(value)}, ${how}${day !== now ? ', kal' : ''}. Save karun?`,
-        [{ type: 'income', income: inc }], `Saved: sale of ${formatINR(value)}.`, `Save ho gaya: ${formatINR(value)} ki bikri.`, [inc.id]);
+      const [en, hi] = sold ? ['Sale', 'Bikri'] : ['Money in', 'Kamai'];
+      return confirmCard(state, `${en}: ${formatINR(value)}, ${how}, ${day !== now ? 'yesterday' : 'today'}. Save it?`, `${hi}: ${formatINR(value)}, ${how}, ${day !== now ? 'kal' : 'aaj'}. Save karun?`,
+        [{ type: 'income', income: inc }], `Saved: ${formatINR(value)} ${sold ? 'sale' : 'earned'} ${day !== now ? 'yesterday' : 'today'}.`, `Save ho gaya: ${day !== now ? 'kal' : 'aaj'} ${formatINR(value)} ki ${sold ? 'bikri' : 'kamai'}.`, [inc.id]);
     }
   }
 

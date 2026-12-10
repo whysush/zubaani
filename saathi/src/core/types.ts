@@ -130,6 +130,7 @@ export interface Settings {
   script?: 'roman' | 'devanagari'; // Hindi transcripts: Roman Hinglish (unset: the default) or Devanagari, chosen
   bubble?: boolean;       // Android: floating mic over other apps
   lockMic?: boolean;      // Android: mic notification on the lock screen
+  onlineSpeech?: boolean; // Android: Google's recogniser while online, the offline models otherwise (unset: on)
   autoSendFlow: boolean;
   speak: boolean;
   lockedBalance: boolean; // allow hearing a balance on the lock screen (off by default)
