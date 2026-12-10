@@ -3,11 +3,11 @@
 //   → Mishra ji, flat A-504, Florence Building, ₹300
 // Nothing is created here. The engine reads everything back first.
 import { findNumbers, NumberSpan } from './numbers';
-import { hasIndic, norm, titleCase, Token } from './text';
+import { hasIndic, norm, titleCase, tokenize, Token } from './text';
 
 const set = (s: string) => new Set(s.split(/\s+/).filter(Boolean).map(norm));
 
-export interface NewAccount { name?: string; flat?: string; building?: string; place?: string; landmark?: string }
+export interface NewAccount { name?: string; flat?: string; building?: string; place?: string; landmark?: string; nick?: string }
 
 const NEW = set('naya naye nayi nya new');
 const ACC = set('khata khaata khate khaate account');
@@ -25,7 +25,8 @@ const MR = set('mr mrs ms miss dr shri shree smt mister');
 const BUILDING = set('building bldg tower towers apartment apartments residency residence heights society complex enclave plaza mansion bhavan bhawan niwas nivas villa villas chawl court arcade palace block wing imarat');
 const AREA = set('road street gali galli lane nagar colony sector chowk bazaar bazar market marg mohalla layout phase area');
 const NUMBERED = set('sector phase block wing lane gali galli street road');
-const FLAT = set('flat house makaan makan room');
+const FLAT = set('flat house makaan makan room ghar ghr');
+const NICK = set('nickname nicknames nick urf alias');
 const NEAR_AFTER = set('paas pas samne saamne peeche pichhe bagal');
 const NEAR_BEFORE = new Set(['near', 'opposite', 'opp', 'behind', 'beside']);
 const MONEY = set('rupaye rupay rupe rupee rupees rupiya rupae rs inr bucks');
@@ -98,10 +99,23 @@ export function parseAccount(segments: Token[][], stop: (n: string) => boolean):
       while (['no', 'number', 'num', 'ka', 'is'].includes(raw(k))) k++;
       const wing = /^[a-z]$/.test(raw(k)) && /^\d{1,4}$/.test(raw(k + 1)) ? raw(k++) : '';
       if (/^\d{1,5}[a-z]?$/.test(raw(k)) && !isMoney(k + 1)) { a.flat = tidyFlat(wing + raw(k)); take(i, k + 1); break; }
+      // "ghar chhe sau saat": the number said in words
+      const said = !wing ? findNumbers(toks, used).find((x) => x.start === k && x.hasWords && x.value >= 1 && x.value < 100000 && !isMoney(x.end)) : undefined;
+      if (said) { a.flat = String(said.value); take(i, said.end); break; }
     }
     // "B 504 Florence building": a lone letter, then a number that is not money
     if (/^[a-z]$/.test(raw(i)) && /^\d{3,4}$/.test(raw(i + 1)) && !isMoney(i + 2) && (raw(i) !== 'a' || /^A$/.test(toks[i].src))) { a.flat = tidyFlat(raw(i) + raw(i + 1)); take(i, i + 2); break; }
     if (/^\d{3,4}$/.test(raw(i)) && !isMoney(i - 1) && !isMoney(i + 1) && (['number', 'no'].includes(raw(i + 1)) || BUILDING.has(n(i + 1)) || BUILDING.has(n(i + 2)))) { a.flat = raw(i); take(i, i + 1); break; }
+  }
+
+  // the nickname: "nickname Pappu", "nick name Pappu", "urf Pappu"
+  for (let i = 0; i < toks.length && !a.nick; i++) {
+    const two = n(i) === 'nick' && n(i + 1) === 'name';
+    if (!NICK.has(n(i)) && !two) continue;
+    let from = i + (two ? 2 : 1);
+    while (['is', 'hai', 'ka', 'se', 'he', ':'].includes(raw(from))) from++;
+    const to = after(from, 2);
+    if (to > from) { a.nick = say(from, to); take(i, to); }
   }
 
   // landmark: "near Shiv Mandir", "Shiv Mandir ke paas"
@@ -195,3 +209,14 @@ export function parseAccount(segments: Token[][], stop: (n: string) => boolean):
 }
 
 export const hasAddress = (a: NewAccount) => !!(a.flat || a.building || a.place || a.landmark);
+
+/**
+ * A name box that got the address too ("Ramesh ghar 607", dictated with the keyboard's mic):
+ * the name, the address and a nickname, each in its own place. Undefined when there is nothing to move.
+ */
+export function splitNameBox(text: string): NewAccount | undefined {
+  if (!/\d|\b(?:flat|ghar|house|room|nickname|nick|urf)\b/i.test(text)) return undefined;
+  const { account } = parseAccount(text.split(',').map(tokenize), () => false);
+  if (!account.name || (!hasAddress(account) && !account.nick)) return undefined;
+  return account;
+}

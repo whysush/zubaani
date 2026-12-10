@@ -28,7 +28,8 @@ export type Want =
   | { k: 'address'; who: string }         // an address saved
   | { k: 'order_list' }                   // something put on the buying list
   | { k: 'plan'; who: string; rate: number } // a regular plan started at this rate
-  | { k: 'skip'; day: number };           // a plan's day off, this many days from today
+  | { k: 'skip'; day: number }            // a plan's day off, this many days from today
+  | { k: 'newcust'; name: string; flat?: string; building?: string; nick?: string }; // a new customer, each part in its own place
 export interface Case { trade: TradeId; cat: string; say: string[]; want: Want }
 
 const AMTS: [string, number][] = [
@@ -293,6 +294,13 @@ export function corpus(): Case[] {
       const EG: Record<string, string> = { tailor: 'blouse 450 Friday tak', bakery: 'chocolate cake 800 Saturday', laundry: '12 kapde press 120 kal tak', repair: 'screen badalna 1500 kal tak', tiffin: '50 thali 4000 Sunday', homeservice: 'AC service 600 kal' };
       ['kitne customers hain', 'how many customers do I have', 'din ka haal batao', 'kya urgent hai', 'customer list dikhao'].forEach((q) => d([q], { k: 'info' }));
       d([`${n} ka address kya hai`], { k: 'info' });
+      // a new customer: the name, the address and the nickname each in its own place, and no money
+      d(['add new customer joginder ghar 607'], { k: 'newcust', name: 'Joginder', flat: '607' });
+      d(['naya customer joginder ghar chhe sau saat'], { k: 'newcust', name: 'Joginder', flat: '607' });
+      d(['add new customer', 'joginder ghar 607'], { k: 'newcust', name: 'Joginder', flat: '607' });
+      d(['add new customer', 'joginder ghar chhe sau saat'], { k: 'newcust', name: 'Joginder', flat: '607' });
+      d(['add new customer joginder flat 302 sai residency nickname pappu'], { k: 'newcust', name: 'Joginder', flat: '302', building: 'Sai Residency', nick: 'Pappu' });
+      d(['naya customer joginder ghar number 607 aur nickname pappu'], { k: 'newcust', name: 'Joginder', flat: '607', nick: 'Pappu' });
       d([`${n} ka address 302 Sai Residency hai`], { k: 'address', who: nm });
       d([`${n} ka address B-12 Green Park save karo`], { k: 'address', who: nm });
       ['add a to-do call plumber', 'new task bank jaana', 'create a reminder pay the electricity bill'].forEach((q) => d([q], { k: 'task' }));
@@ -417,6 +425,7 @@ export function run(c: Case): Ran {
     case 'address': ok = effects.some((e) => e.type === 'customer_info' && !!(e.change.flat || e.change.building || e.change.place) && isWho(e.customerId, w.who)); break;
     case 'order_list': ok = effects.some((e) => e.type === 'order'); break;
     case 'plan': ok = effects.some((e) => e.type === 'subscription' && e.next.rate === w.rate && isWho(e.next.customerId, w.who)); break;
+    case 'newcust': { const c = s.customers.find((x) => x.name === w.name && !before.customers.some((y) => y.id === x.id)); ok = !!c && c.flat === w.flat && c.building === w.building && (w.nick ? c.aliases.includes(w.nick) : true) && s.ledger.length === before.ledger.length; break; }
     case 'skip': { const day0 = new Date(2026, 11, 10).getTime() + w.day * 86400000; ok = effects.some((e) => e.type === 'pause' && e.pause.from === day0); break; }
   }
   // nothing said in passing may end up as the item: "— umm woh", "— aaya"

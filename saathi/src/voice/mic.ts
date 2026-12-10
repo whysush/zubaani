@@ -19,12 +19,12 @@ export type MicOutcome =
   | { kind: 'text'; text: string; alternatives: string[]; blob?: Blob; by?: HeardBy }
   | { kind: 'error'; error: MicError; offer?: boolean } // offer: the built-in voice may do better
   | { kind: 'offline'; blob?: Blob }
-  | { kind: 'retry' } // the internet went away mid-sentence: offline from now, say it again
+  | { kind: 'retry'; why?: 'internet' | 'firefox' } // the online recogniser dropped (or Firefox's has no model for this language): the built-in voice from now, say it again
   | { kind: 'setup' } // nothing here can hear yet: offer the built-in voice
   | { kind: 'none' }; // nobody answered the "yes or no?" window: say nothing
 
 type SR = {
-  lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
+  lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number; processLocally?: boolean;
   start(): void; stop(): void; abort(): void;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
@@ -52,6 +52,7 @@ const QUIET_DBFS = -45;
 interface Session {
   mode: Mode; windowMs: number; t0: number; opening: boolean; closed: boolean; timer?: number;
   own: boolean; lang: Lang; watch: SpeechWatch;
+  local?: boolean;         // Firefox's recogniser, which runs on the computer
   alone: boolean;          // the browser's recogniser has the microphone to itself
   letGo?: boolean;         // the held button has been released
   onTap?: () => void;      // it turned out to be a tap, not a hold
@@ -99,8 +100,37 @@ let preferOnline = true;
 let onlineDownUntil = 0;
 export const setOnlineSpeech = (on: boolean) => { preferOnline = on; };
 const isBrave = () => typeof navigator !== 'undefined' && 'brave' in navigator;
-export const onlineSpeechAvailable = () => !!native || (typeof window !== 'undefined' && !!SRClass() && !isBrave());
-const useOnline = () => preferOnline && onlineSpeechAvailable() && navigator.onLine && Date.now() > onlineDownUntil;
+const isFirefox = () => typeof navigator !== 'undefined' && /\b(?:firefox|fxios)\//i.test(navigator.userAgent);
+/** The browser's own recogniser: Chrome, Edge and Safari send speech online; Firefox's runs on the computer. Brave's does not work. */
+export const browserSpeech = (): 'online' | 'local' | null =>
+  native ? 'online' : typeof window === 'undefined' || !SRClass() || isBrave() ? null : isFirefox() ? 'local' : 'online';
+export const onlineSpeechAvailable = () => browserSpeech() !== null;
+
+// Firefox has a model for some languages only, and may have to download it first.
+type Avail = 'available' | 'downloadable' | 'downloading' | 'unavailable';
+type LocalOpts = { langs: string[]; processLocally: boolean };
+const localAvail = new Map<string, Avail>();
+async function checkLocal(bcp47: string, tapped: boolean): Promise<Avail> {
+  const known = localAvail.get(bcp47);
+  if (known === 'available' || known === 'unavailable') return known;
+  const C = SRClass() as unknown as { available?: (o: LocalOpts) => Promise<Avail>; install?: (o: LocalOpts) => Promise<boolean> } | undefined;
+  const opts = { langs: [bcp47], processLocally: true };
+  let a: Avail;
+  // without available() there is no asking: try it, and an error will say no
+  try { a = C?.available ? await C.available(opts) : 'available'; } catch { a = 'unavailable'; }
+  if (a === 'downloadable' && tapped && C?.install && navigator.onLine) {
+    // install() needs the tap that started listening, and one call uses it up: one language at a time
+    a = 'downloading'; // ready for a later sentence; this one uses the built-in voice
+    C.install(opts).then((ok) => localAvail.set(bcp47, ok ? 'available' : 'unavailable'), () => localAvail.delete(bcp47)); // refused: ask again on a later tap
+  }
+  if (a !== 'downloadable') localAvail.set(bcp47, a);
+  return a;
+}
+const useBrowser = (bcp47: string) => {
+  const k = browserSpeech();
+  if (!preferOnline || !k) return false;
+  return k === 'local' ? localAvail.get(bcp47) === 'available' : navigator.onLine && Date.now() > onlineDownUntil;
+};
 const piecesAreLate = () => /Firefox\//.test(navigator.userAgent) || !!native;
 // (The Android app too: decoding the whole recording again every quarter second is slow in its
 // web view, so the end of a sentence was noticed a second late. The live level is enough there.)
@@ -241,10 +271,15 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     const text = (s.alone ? joinPieces([...s.finals, s.live]) : s.finals.join(' ') || s.live).trim();
     const blob = s.chunks.length ? new Blob(s.chunks, { type: s.chunks[0].type }) : undefined;
     // the browser has no working recogniser (some only pretend to)
+    // Firefox has no model for this language after all: the built-in voice from now on
+    if (!text && s.local && s.alone && (s.error === 'language-not-supported' || s.error === 'service-not-allowed' || s.error === 'network')) {
+      localAvail.set(langInfo(s.lang).bcp47, 'unavailable');
+      if (packState(s.lang).status === 'ready') { tell({ kind: 'retry', why: 'firefox' }); return; }
+    }
     const broken = s.error === 'service-not-allowed' || s.error === 'language-not-supported' || (s.error === 'network' && navigator.onLine);
     if (text) tell({ kind: 'text', text, alternatives: s.alts, blob, by: 'browser' });
     else if (auto && !text) tell({ kind: 'none' });
-    else if (s.error === 'network' && packState(s.lang).status === 'ready') { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry' }); }
+    else if (s.error === 'network' && !s.local && packState(s.lang).status === 'ready') { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry' }); }
     else if (s.micError) tell({ kind: 'error', error: s.micError });
     else if (broken && canOffer(s.lang)) tell({ kind: 'setup' });
     else if (s.error === 'not-allowed') tell({ kind: 'error', error: 'denied' });
@@ -286,17 +321,24 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       cb.current(auto ? { kind: 'none' } : o);
     };
 
+    // before anything waits: Firefox's install() only works straight from the tap
+    const localCheck = browserSpeech() === 'local' ? checkLocal(langInfo(s.lang).bcp47, !auto) : null;
     if (builtInSupported()) {
       s.opening = true;
       await checkPack(s.lang);
       if (gaveUp()) return;
       s.own = packState(s.lang).status === 'ready';
     }
-    if (s.own && useOnline()) s.own = false;
+    const bcp = langInfo(s.lang).bcp47;
+    s.local = browserSpeech() === 'local';
+    if (localCheck) { await localCheck; if (gaveUp()) return; }
+    if (s.own && useBrowser(bcp)) s.own = false;
+    // Firefox's recogniser only in a language it has a model for; otherwise the built-in voice (or setting it up)
+    const noLocal = s.local && localAvail.get(bcp) !== 'available';
     // a recording for Wispr needs the microphone too, so it is one or the other
-    const Rec = native || s.own || wisprAvailable() ? undefined : SRClass();
+    const Rec = native || s.own || wisprAvailable() || noLocal ? undefined : SRClass();
     const pack = packState(s.lang);
-    if (Rec && !auto && !onPhone() && !offered && builtInSupported() && pack.status === 'none' && !pack.error && navigator.onLine) {
+    if (Rec && !s.local && !auto && !onPhone() && !offered && builtInSupported() && pack.status === 'none' && !pack.error && navigator.onLine) {
       fail({ kind: 'setup' });
       return;
     }
@@ -348,6 +390,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
         const startedAt = performance.now();
         rounds++;
         rec.lang = langInfo(langRef.current).bcp47;
+        if (s.local) rec.processLocally = true;
         rec.interimResults = true;
         rec.continuous = !onPhone(); // Android's recogniser always stops at a pause
         rec.maxAlternatives = 3;

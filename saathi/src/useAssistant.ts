@@ -173,7 +173,9 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     } else if (o.kind === 'offline') queueOffline({ blob: o.blob });
     else if (o.kind === 'retry') {
       const l = store.get().settings.lang;
-      const en = 'The internet dropped. I switched to offline: please say it again.', hi = 'Internet chala gaya. Offline kar diya: dobara boliye.';
+      const [en, hi] = o.why === 'firefox'
+        ? ["Firefox can't hear this language yet. I switched to the built-in voice: please say it again.", 'Firefox yeh bhasha abhi nahi samajhta. Apni awaaz wala model laga diya: dobara boliye.']
+        : ['The internet dropped. I switched to offline: please say it again.', 'Internet chala gaya. Offline kar diya: dobara boliye.'];
       setReply({ lang: l, tone: 'info', en, text: l === 'hi' ? hi : en });
       if (store.get().settings.speak) speak(l === 'hi' ? hi : en, l);
     }

@@ -16,7 +16,8 @@ import { VoiceSettings } from './Voice';
 import { Avatar, Field, Group, Icon, Switch, Title } from './kit';
 import { Lang, LANGS } from '../core/lang/langs';
 import { native } from '../voice/native';
-import { onlineSpeechAvailable } from '../voice/mic';
+import { browserSpeech } from '../voice/mic';
+import { splitNameBox } from '../core/account';
 import { T, useT } from '../useT';
 import { CustomerTodos, dueLabel } from './Todo';
 import { howOften, isActive, withAmount } from '../core/deliveries';
@@ -24,6 +25,7 @@ import { formatINR } from '../core/numbers';
 import { Customer, LedgerEntry } from '../core/types';
 import { collectionList } from '../core/collect';
 import { tradeOf } from '../core/trades';
+import { whenText } from '../core/work';
 import { openWhatsApp, statementText } from '../statement';
 
 const when = (ts?: number) => ts ? new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -66,6 +68,20 @@ export function Customers({ open, onCollect }: { open: (id: string) => void; onC
   const total = [...bal.values()].reduce((s, v) => s + Math.max(0, v), 0);
   const owing = useMemo(() => new Map(collectionList(shop, Date.now()).map((x) => [x.customer.id, x.days])), [shop]);
   const people = tradeOf(shop.profile?.trade).person[1];
+  // with nothing owed: an appointment still to come, or an open order, says more than "Settled"
+  const nextVisit = useMemo(() => {
+    const m = new Map<string, number>(), from = Date.now() - 3600000;
+    for (const b of shop.bookings ?? []) if (b.status === 'booked' && b.customerId && b.at >= from && !(m.get(b.customerId)! <= b.at)) m.set(b.customerId, b.at);
+    return m;
+  }, [shop.bookings]);
+  const openOrder = useMemo(() => new Set((shop.jobs ?? []).filter((j) => j.status === 'open').map((j) => j.customerId)), [shop.jobs]);
+  const hasEntries = useMemo(() => new Set(shop.ledger.map((e) => e.customerId)), [shop.ledger]);
+  const quiet = (id: string) => {
+    const at = nextVisit.get(id);
+    if (at !== undefined) return `Booked · ${whenText(at, true, Date.now(), 'en')}`;
+    if (openOrder.has(id)) return 'Order open';
+    return hasEntries.has(id) ? 'Settled' : '';
+  };
   return (
     <div className="px-6 pb-8 pt-5">
       <div className="flex items-center justify-between gap-3">
@@ -105,7 +121,7 @@ export function Customers({ open, onCollect }: { open: (id: string) => void; onC
                 </span>
                 {b > 0
                   ? <span className="shrink-0 text-end"><span className={`block text-[17px] font-bold tabular-nums ${days !== undefined && days >= 30 ? 'text-red-700' : ''}`}>{formatINR(b)}</span>{days !== undefined && <span className="block text-[14px] text-muted">{days} day{days === 1 ? '' : 's'}</span>}</span>
-                  : <span className="shrink-0 text-[15px] text-muted">{b < 0 ? `${formatINR(-b)} advance` : 'Settled'}</span>}
+                  : <span className="shrink-0 text-[15px] text-muted">{b < 0 ? `${formatINR(-b)} advance` : quiet(c.id)}</span>}
               </button>
             </li>
           );
@@ -163,7 +179,13 @@ export function CustomerForm({ customer, done }: { customer?: Customer; done: ()
         e.preventDefault();
         if (!clean.name || same || !phoneOk) return;
         if (customer) store.editCustomer(customer.id, clean);
-        else store.addCustomer({ id: newId('c'), ...clean, aliases: nicks, createdAt: Date.now() });
+        else {
+          // the address (or a nickname) said into the name box goes where it belongs, unless it was typed in its own box
+          const split = !clean.flat && !clean.building && !clean.place && !clean.landmark ? splitNameBox(clean.name) : undefined;
+          const parts = split ? { name: split.name!, flat: split.flat, building: split.building, place: split.place, landmark: split.landmark } : {};
+          const extra = split?.nick && !nicks.some((x) => normalizeName(x) === normalizeName(split.nick!)) ? [split.nick] : [];
+          store.addCustomer({ id: newId('c'), ...clean, ...parts, aliases: [...nicks, ...extra], createdAt: Date.now() });
+        }
         done();
       }}
     >
@@ -239,7 +261,7 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
             <Round testid="top-upi" icon="qr" label="UPI QR" onClick={() => setUpiOpen(true)} />
             <Round testid="edit" icon="edit" label="Edit" onClick={() => setEditing(true)} />
           </div>
-          <div className="mt-8 text-[15px] text-muted">{bal > 0 ? `Due${days !== undefined ? ` · ${days} day${days === 1 ? '' : 's'}` : ''}` : bal < 0 ? 'Paid in advance' : 'Settled'}</div>
+          <div className="mt-8 text-[15px] text-muted">{bal > 0 ? `Due${days !== undefined ? ` · ${days} day${days === 1 ? '' : 's'}` : ''}` : bal < 0 ? 'Paid in advance' : mine.length ? 'Settled' : 'Nothing due'}</div>
           <div className={`amount mt-1 ${late ? 'text-red-700' : ''}`}>{formatINR(Math.abs(bal))}</div>
           {mine.length > 0 && <div data-testid="totals" className="mt-2 text-[15px] text-muted">Given {formatINR(given)} · Paid {formatINR(paidBack)}</div>}
           {subs.map((s) => <div key={s.id} className="mt-1 text-[15px] text-muted">{withAmount(s)} · {howOften('en', s)}{s.pauses.length ? ` · paused ${s.pauses.map(pauseText).join(', ')}` : ''}</div>)}
@@ -407,7 +429,8 @@ export function SettingsTab() {
           if (!ok) setNote(t('alertsNo'));
         }} />}
         <Toggle on={shop.settings.autoSendFlow} onClick={() => toggle('autoSendFlow')} title="Send dictated text by itself" sub="For Wispr Flow and keyboard dictation" />
-        {onlineSpeechAvailable() && <Toggle on={shop.settings.onlineSpeech !== false} onClick={() => put({ onlineSpeech: shop.settings.onlineSpeech === false })} title="Better speech when online" sub={`Uses Google's speech service while you have internet. Offline, speech stays on this ${native ? 'phone' : 'device'}.`} />}
+        {browserSpeech() === 'online' && <Toggle on={shop.settings.onlineSpeech !== false} onClick={() => put({ onlineSpeech: shop.settings.onlineSpeech === false })} title="Better speech when online" sub={`Uses Google's speech service while you have internet. Offline, speech stays on this ${native ? 'phone' : 'device'}.`} />}
+        {browserSpeech() === 'local' && <Toggle on={shop.settings.onlineSpeech !== false} onClick={() => put({ onlineSpeech: shop.settings.onlineSpeech === false })} title="Use Firefox's speech recognition" sub="For languages Firefox has a model for. It runs on this computer, like the built-in voice; nothing is uploaded." />}
         {native && <Toggle on={!!shop.settings.lockMic} title={t('lockMic')} onClick={async () => put({ lockMic: (await native!.setLockMic({ on: !shop.settings.lockMic })).on })} />}
         {native && <Toggle on={!!shop.settings.bubble} title={t('bubble')} onClick={async () => put({ bubble: (await native!.setBubble({ on: !shop.settings.bubble })).on })} />}
       </Group>

@@ -1,15 +1,15 @@
-// A new customer is saved, then asked for a nickname, the place and the phone, each skippable.
+// A new customer is saved, then asked for the place, a nickname and the phone, each skippable.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeCtx, talk } from './helpers';
 
 const last = (ctx: ReturnType<typeof makeCtx>) => ctx.customers.at(-1)!;
 
-test('after a new customer is saved: nickname, then place, then phone', () => {
+test('after a new customer is saved: place, then nickname, then phone', () => {
   const ctx = makeCtx('en');
-  const r = talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', 'Kavvu', 'B-12 Lotus building', '98765 43210');
-  assert.match(r.replies[2].en, /^Done\. Any other name people use for Kavita\?/);
-  assert.match(r.replies[3].en, /Where does Kavita live\?/);
+  const r = talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', 'B-12 Lotus building', 'Kavvu', '98765 43210');
+  assert.match(r.replies[2].en, /^Done\. Where does Kavita live\?/);
+  assert.match(r.replies[3].en, /Any other name people use for Kavita\?/);
   assert.match(r.replies[4].en, /Kavita's phone number\?/);
   assert.match(r.replies[5].en, /Kavita's details are saved/);
   const c = last(ctx);
@@ -35,20 +35,20 @@ test('each step can be skipped; "bas" ends them; cancelling never undoes the sav
 
 test('a nickname already used by someone else is never taken from them; it is shared only on yes', () => {
   let ctx = makeCtx('en');
-  let r = talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', 'Pappu');
-  assert.match(r.replies[3].en, /“Pappu” is already Pappu\. Use it for Kavita too\?/);
+  let r = talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', '+skip', 'Pappu');
+  assert.match(r.replies[4].en, /“Pappu” is already Pappu\. Use it for Kavita too\?/);
   ctx = makeCtx('en');
-  talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', 'Pappu', 'no');
+  talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', '+skip', 'Pappu', 'no');
   assert.deepEqual(last(ctx).aliases, []);
   assert.ok(ctx.customers.find((c) => c.id === 'c5')!.name === 'Pappu', 'Pappu keeps his name');
   ctx = makeCtx('en');
-  talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', 'Pappu', 'yes');
+  talk(ctx, 'Kavita ko 200 udhaar', 'yes', 'yes', '+skip', 'Pappu', 'yes');
   assert.deepEqual(last(ctx).aliases, ['Pappu']);
 });
 
 test('"his name is Guddu" keeps only the name; a flat number is a place, not money', () => {
   const ctx = makeCtx('hi');
-  const r = talk(ctx, 'Kavita ko 200 udhaar', 'haan', 'haan', 'uska naam Guddu hai', '302');
+  const r = talk(ctx, 'Kavita ko 200 udhaar', 'haan', 'haan', '302', 'uska naam Guddu hai');
   assert.deepEqual([last(ctx).aliases, last(ctx).flat], [['Guddu'], '302']);
   assert.equal(r.saved.length, 1, '302 was not taken as an amount');
 });

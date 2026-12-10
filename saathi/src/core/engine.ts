@@ -721,13 +721,13 @@ function advance(state: EngineState, d: Draft, ctx: EngineCtx): Result {
         const said = options[0] ?? p.amount.value;
         if (validAmount(said)) d = { ...d, amount: paise(said), confusable: p.amount.confusable };
       }
-      const customer: Customer = { id: d.customer?.id ?? newId('c'), createdAt: Date.now(), aliases: [], name: acc.name, flat: acc.flat, building: acc.building, place: acc.place, landmark: acc.landmark };
+      const customer: Customer = { id: d.customer?.id ?? newId('c'), createdAt: Date.now(), aliases: acc.nick && normalizeName(acc.nick) !== normalizeName(acc.name) ? [acc.nick] : [], name: acc.name, flat: acc.flat, building: acc.building, place: acc.place, landmark: acc.landmark };
       // two people with the same name and address could never be told apart
       if (ctx.customers.some((x) => normalizeName(x.name) === normalizeName(customer.name) && placeText(x).toLowerCase() === placeText(customer).toLowerCase())) {
         return done({ ...state, phase: { k: 'ask_address', d } }, reply(lang, 'ask', 'samePerson'));
       }
       d = { ...d, customer };
-      const where = placeText(customer, 'Flat');
+      const where = [placeText(customer, 'Flat'), ...customer.aliases.map((x) => `nickname ${x}`)].filter(Boolean).join(', ');
       const money = (l: Lang, t: string) => (d.amount === undefined ? '' : ` — ${t} ${msg(l, p.paid ? 'kPayment' : 'kCredit').toLowerCase()}`);
       const amt = d.amount === undefined ? '' : amtText(d.amount, d.confusable);
       return confirmReply(state, d, 'newAccount', { who: customer.name, where: where ? ` — ${where}` : '', amt: money(lang, amt) },
@@ -1152,9 +1152,9 @@ function next(state: EngineState, r: Reply, effects: Effect[], ctx: EngineCtx): 
 
 /** The first detail of a new customer that is still missing. */
 function nextDetail(c: Customer, after?: DetailStep): Exclude<DetailStep, 'nick_taken'> | undefined {
-  const order = ['nick', 'place', 'phone'] as const;
+  const order = ['place', 'nick', 'phone'] as const; // name (already said), address, nickname, phone
   const from = after ? order.indexOf(after === 'nick_taken' ? 'nick' : after) + 1 : 0;
-  return order.slice(from).find((x) => (x === 'place' ? !hasAddress(c) : x === 'phone' ? !c.phone : true));
+  return order.slice(from).find((x) => (x === 'place' ? !hasAddress(c) : x === 'phone' ? !c.phone : !c.aliases.length));
 }
 const DETAIL_KEY: Record<Exclude<DetailStep, 'nick_taken'>, string> = { nick: 'moreNick', place: 'morePlace', phone: 'morePhone' };
 const detailChips = (lang: Lang): Chip[] => [{ label: bi(lang, 'stepSkip'), value: '+skip' }, { label: bi(lang, 'stepDone'), value: '+done', kind: 'no' }];
@@ -1210,7 +1210,10 @@ function details(state: EngineState, ph: Extract<Phase, { k: 'details' }>, input
   if (ph.at === 'phone') return done(state, reply(lang, 'ask', 'badPhone', {}, { chips: detailChips(lang) }));
   if (ph.at === 'place') {
     const acc = parseAccount(text.split(',').map((x) => shopTokens(x, ctx, lang)), (n) => PARTICLES.has(n)).account;
-    const number = /^\s*[a-z]?-?\d{1,5}\s*$/i.test(text) ? tidyFlat(text) : undefined;
+    // "607", "B-12", or the number in words: "chhe sau saat"
+    const inWords = findNumbers(h.toks, new Set()).filter((x) => x.value > 0);
+    const wordsOnly = !/\d/.test(text) && inWords.length === 1 && inWords[0].start === 0 && inWords[0].end === h.toks.length ? String(inWords[0].value) : undefined;
+    const number = /^\s*[a-z]?-?\d{1,5}\s*$/i.test(text) ? tidyFlat(text) : wordsOnly;
     const where = { flat: number ?? acc.flat, building: acc.building, place: acc.place, landmark: acc.landmark };
     if (!hasAddress(where)) where.building = acc.name ?? (text || undefined);
     const change = Object.fromEntries(Object.entries(where).filter(([, v]) => v)) as Partial<Customer>;
