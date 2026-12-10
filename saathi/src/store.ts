@@ -17,7 +17,9 @@ import { isLang } from './core/lang/langs';
 export type Mode = 'own' | 'sample';
 const MODE_KEY = 'saathi:mode';
 const keyOf = (m: Mode) => (m === 'sample' ? 'saathi:sample' : 'saathi:v1');
-let mode: Mode = (() => { try { return localStorage.getItem(MODE_KEY) === 'sample' ? 'sample' : 'own'; } catch { return 'own'; } })();
+/** The delivered app (the APK): only the owner's own business, never the sample. */
+export const DELIVERED = import.meta.env?.VITE_DELIVERED === '1';
+let mode: Mode = DELIVERED ? 'own' : (() => { try { return localStorage.getItem(MODE_KEY) === 'sample' ? 'sample' : 'own'; } catch { return 'own'; } })();
 let KEY = keyOf(mode);
 
 export const emptyShop = (settings: ShopData['settings']): ShopData =>
@@ -127,10 +129,13 @@ export const store = {
   subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
   update: (fn: (s: ShopData) => ShopData) => { sync(); set(fn(state)); },
   /** Open the sample book of the current trade (never touches the owner's own book). */
-  reset: () => { const t = state.profile?.trade ?? 'kirana'; switchTo('sample'); set(logged(demoShop(t, state.settings), 'demo_reset', t)); },
+  reset: () => {
+    if (DELIVERED) return;
+    const t = state.profile?.trade ?? 'kirana'; switchTo('sample'); set(logged(demoShop(t, state.settings), 'demo_reset', t)); },
   mode: () => mode,
   /** Switch between the owner's business and the sample. A sample opens with the salon if empty. */
   setMode(m: Mode) {
+    if (DELIVERED && m === 'sample') return;
     if (m === mode) return;
     switchTo(m);
     if (m === 'sample' && !state.profile?.setUp) set(logged(demoShop('salon', state.settings), 'demo_reset', 'salon'));
@@ -138,7 +143,9 @@ export const store = {
   },
   startEmpty: () => set(logged({ ...emptyShop(state.settings), profile: state.profile }, 'start_empty')),
   /** The sample book of a trade (replaces what is on this phone: the caller asks first). */
-  loadDemo: (trade: TradeId) => { switchTo('sample'); set(logged(demoShop(trade, state.settings), 'demo_reset', trade)); },
+  loadDemo: (trade: TradeId) => {
+    if (DELIVERED) return;
+    switchTo('sample'); set(logged(demoShop(trade, state.settings), 'demo_reset', trade)); },
   /** Name and trade. Switching trade keeps every customer, entry, order and booking. */
   setProfile(p: Partial<Profile>) { sync(); set(logged({ ...state, profile: { trade: 'other', setUp: false, ...state.profile, ...p } }, 'settings', `business: ${p.trade ?? ''} ${p.name ?? ''}`.trim())); },
   saveFailed: () => saveFailed,

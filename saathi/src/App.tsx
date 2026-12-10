@@ -11,7 +11,7 @@ import { TodayTab } from './ui/Today';
 import { partsOf, WorkPart, WorkTab, partLabel, BookingCard, JobCard } from './ui/Work';
 import { MoneyTab } from './ui/Money';
 import { Composer } from './ui/Composer';
-import { store, useShop } from './store';
+import { DELIVERED, store, useShop } from './store';
 import { native } from './voice/native';
 import { examplesFor, featuresOf, layoutOf, suggest, TRADES, TradeId, tradeOf } from './core/trades';
 import { FeaturePicker } from './ui/Setup';
@@ -143,6 +143,7 @@ export function ModeToggle({ big = false }: { big?: boolean }) {
   useShop();
   const a = useAssistantCtx();
   const sample = store.mode() === 'sample';
+  if (DELIVERED) return null;
   return (
     <button role="switch" aria-checked={sample} data-testid="mode-toggle" onClick={() => { a.dismiss(); store.setMode(sample ? 'own' : 'sample'); }}
       title={sample ? 'Showing a sample business. Switch off for your own.' : 'Showing your business. Switch on to look at a sample.'}

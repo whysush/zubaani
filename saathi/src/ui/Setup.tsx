@@ -2,7 +2,7 @@
 // then the parts of the app that fit, suggested with the reason, chosen by the owner.
 // Everything here can be changed later in Settings → Business and layout.
 import { useMemo, useState } from 'react';
-import { store, useShop } from '../store';
+import { DELIVERED, store, useShop } from '../store';
 import { Feature, FEATURES, suggest, Suggestion, TRADES, TradeId, tradeOf } from '../core/trades';
 import { LANGS, Lang } from '../core/lang/langs';
 import { validUpiId } from '../core/khata';
@@ -53,7 +53,7 @@ export function Setup() {
       </div>
       <div className="grid gap-2.5 px-6 pb-8 pt-6">
         <button data-testid="begin" onClick={() => setStep('you')} className="btn-main btn-big">Set up my business</button>
-        <button data-testid="see-example" onClick={() => setStep('examples')} className="btn-soft btn-big">See an example first</button>
+        {!DELIVERED && <button data-testid="see-example" onClick={() => setStep('examples')} className="btn-soft btn-big">See an example first</button>}
       </div>
     </Page>
   );

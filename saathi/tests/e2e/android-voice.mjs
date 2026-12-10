@@ -34,9 +34,16 @@ sh('svc wifi disable'); sh('svc data disable'); // no internet from here on
 sh(`pm clear ${P}`);
 sh(`am start -W -n ${P}/io.github.whysush.zubaani.MainActivity`);
 await until(() => js('return !!document.querySelector("button")'), 'app to load');
-await until(() => btn('See an example first'), 'example button');
-await until(() => btn('^\\s*Kirana store'), 'kirana');
+// the delivered app has no sample business: only "Set up my business"
+await until(() => js(`return [...document.querySelectorAll('button')].some((b)=>/Set up my business/.test(b.textContent))`), 'setup screen');
+const exampleShown = await js(`return [...document.querySelectorAll('button')].some((b)=>/See an example/i.test(b.textContent))`);
+// a set-up kirana shop as the owner's own book (the same people as the web sample)
+const shop = execFileSync('npx', ['tsx', '-e', "import {sample} from './saathi/scripts/probe.ts'; process.stdout.write(JSON.stringify(sample('kirana')))"], { cwd: new URL('../../../', import.meta.url), encoding: 'utf8', maxBuffer: 1e8 });
+await js(`localStorage.setItem('saathi:v1', ${JSON.stringify(shop)}); localStorage.setItem('saathi:mode','own'); location.reload(); return true;`).catch(() => true);
+await sleep(2000);
 await until(() => js('return !!document.querySelector("[data-mic]")'), 'mic button');
+const toggle = await js('return !!document.querySelector("[data-testid=mode-toggle]")');
+console.log(`${exampleShown || toggle ? 'FAIL' : 'ok  '} no sample business and no Sample switch in the app`);
 const t0 = Date.now();
 const copies = await js(`const c=await caches.open('zb-voice-models-1');return (await c.keys()).length`);
 console.log(`${copies === 0 ? 'ok  ' : 'FAIL'} the models are used from inside the app, not copied (${copies} cached pieces)`);
