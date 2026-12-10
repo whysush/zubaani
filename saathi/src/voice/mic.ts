@@ -1,9 +1,9 @@
 // The microphone button. Tap it, speak, and it stops by itself (or hold it while speaking).
 // What turns speech into text, in this order:
-//   the Android app's recogniser → the built-in model (once downloaded; works in every
-//   browser, offline, and the sound never leaves the device) → the browser's own
-//   (Chrome, Edge, Safari) → our server's Wispr key. With none of these, the app
-//   offers to download the built-in model.
+//   the Android app's recogniser → the browser's own (Chrome, Edge, Safari: the most
+//   accurate for mixed Hindi and English) → the built-in model (once downloaded; for
+//   offline use and other browsers, and the sound never leaves the device) → our
+//   server's Wispr key. With none of these, the app offers to download the built-in model.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lang, langInfo } from '../core/lang/langs';
 import { builtInSupported, checkPack, downloadEars, packState, partner, transcribe, warmUp } from './builtin';
@@ -275,12 +275,15 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       s.opening = true;
       await checkPack(s.lang);
       if (gaveUp()) return;
-      s.own = packState(s.lang).status === 'ready';
+      // The browser's recogniser (Google's, in Chrome and Edge) understands mixed Hindi and
+      // English best, so it comes first when there is one and the phone is online. The
+      // built-in model is for offline use and browsers without one.
+      s.own = packState(s.lang).status === 'ready' && (!SRClass() || !navigator.onLine);
     }
     // a recording for Wispr needs the microphone too, so it is one or the other
     const Rec = native || s.own || wisprAvailable() ? undefined : SRClass();
     const pack = packState(s.lang);
-    if (Rec && !auto && !onPhone() && !offered && builtInSupported() && pack.status === 'none' && !pack.error && navigator.onLine) {
+    if (!Rec && !native && !auto && !offered && builtInSupported() && pack.status === 'none' && !pack.error && navigator.onLine && !wisprAvailable()) {
       fail({ kind: 'setup' });
       return;
     }

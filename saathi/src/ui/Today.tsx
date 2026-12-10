@@ -248,17 +248,14 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
 
       {order.map((k) => sections[k]).filter(Boolean)}
 
-      <section>
-        <h2 className="sec">{sample ? 'Try saying' : 'Things you can say'}</h2>
-        {sample ? (
+      {sample && (
+        <section>
+          <h2 className="sec">Try saying</h2>
           <div className="flex flex-wrap gap-2">
             {examples.map((e) => <button key={e} data-testid="try" onClick={() => a.send(e, 'app', undefined, 'tap')} className="chip active:bg-fill2">{e}</button>)}
           </div>
-        ) : (
-          // your own book: examples are hints, never saved by a tap
-          <ul data-testid="say-hints" className="space-y-1.5 text-[16px] text-muted">{examples.slice(0, 5).map((e) => <li key={e}>“{e}”</li>)}</ul>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

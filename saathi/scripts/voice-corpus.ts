@@ -60,6 +60,17 @@ const INFO_BOOK = ['aaj kaun aane wala hai', 'aaj kitni booking hai', 'agla appo
 const BAL = ['{n} ka kitna baaki hai', '{n} ka hisaab batao', 'how much does {n} owe', '{n} ke kitne paise baaki'];
 const TASKS = ['kal {n} ko call karna hai', 'yaad dilana gas cylinder mangana hai', 'remind me to call {n} at 5', 'shaam ko bank jaana hai', 'parso supplier ko payment karna hai', 'kal subah 10 baje bijli ka bill bharna hai', 'note karo naya mirror lagwana hai'];
 
+
+const DEV_NAME: Record<string, string> = { Ramesh: 'रमेश', Sunita: 'सुनीता', Anil: 'अनिल', Pappu: 'पप्पू', Priya: 'प्रिया', Meena: 'मीना', Anjali: 'अंजलि', Neha: 'नेहा', Rohan: 'रोहन', Amit: 'अमित', Farah: 'फराह', Kavita: 'कविता' };
+const DEV_AMTS: [string, number][] = [['500', 500], ['₹300', 300], ['200 रुपये', 200], ['पांच सौ', 500], ['डेढ़ सौ', 150], ['ढाई सौ', 250], ['एक हजार', 1000], ['1200', 1200], ['दो सौ रुपए', 200], ['₹80', 80], ['साढ़े तीन सौ', 350], ['तीन सौ', 300]];
+const DEV_CREDIT = ['{n} के {a} लिखो', '{n} का {a} उधार', '{n} {a} उधार', '{n} के खाते में {a} डाल दो', '{n} {a} लिख दो', '{n} का {a} बाकी', 'अरे {n} के {a} लिख देना', '{n} ने {a} का सामान लिया', '{n} के नाम {a} लिखो', 'वो {n} का {a} उधार है', '{n} का {a} उधार लिख लो', '{n} {a} क्रेडिट'];
+const DEV_PAY = ['{n} ने {a} दिए', '{n} ने {a} दे दिए', '{n} से {a} मिले', '{n} का {a} आया', '{n} का {a} आया यूपीआई से', '{n} ने {a} जमा किए', '{n} ने {a} कैश दिए', '{n} ने {a} गूगल पे किए', '{n} के {a} आ गए', '{n} ने {a} लौटा दिए', '{n} {a} दे गई', '{n} का पेमेंट {a}', '{n} ने {a} फोनपे से भेजे', 'हां {n} से {a} मिल गए'];
+const DEV_TASK = ['कल {n} को फोन करना है', 'याद दिलाना गैस सिलेंडर मंगाना है', 'शाम को बैंक जाना है', 'परसों सप्लायर को पेमेंट करना है', 'कल सुबह 10 बजे बिजली का बिल भरना है', 'नोट करो नया शीशा लगवाना है'];
+const DEV_INFO = ['आज क्या है', 'किस किस के पैसे बाकी हैं', 'आज कितना आया', 'कितना पैसा आया आज', 'आज का हिसाब', 'कितना लेना है सबसे'];
+const DEV_BAL = ['{n} का कितना बाकी है', '{n} का हिसाब बताओ', '{n} के कितने पैसे बाकी'];
+const DEV_READY = ['{n} का ऑर्डर रेडी', '{n} रेडी', '{n} का काम हो गया', '{n} का ऑर्डर तैयार है', '{n} का रेडी है', '{n} वाला रेडी'];
+const DEV_BOOK = ['{n} कल 4 बजे', 'कल {n} 4 बजे', '{n} का अपॉइंटमेंट कल 5 बजे', 'परसों 11 बजे {n}', '{n} कल शाम 6 बजे', 'कल {n} को 4 बजे बुलाया है'];
+
 export function corpus(): Case[] {
   const out: Case[] = [];
   for (const t of TRADES) {
@@ -142,8 +153,65 @@ export function corpus(): Case[] {
     // a correction on the card: "nahi, 300"
     { const c = pick(people, 4); out.push({ trade: t.id, cat: 'correct', say: [`${first(c.name)} ke 200 likho`, 'nahi 300'], want: { k: 'credit', who: c.name, amt: 300 } }); }
     { const c = pick(people, 6); out.push({ trade: t.id, cat: 'correct', say: [`${first(c.name)} ne 500 diye`, 'nahi 400'], want: { k: 'pay', who: c.name, amt: 400 } }); }
+    // "nahi", then a whole new sentence: the new one wins
+    { const c = pick(people, 2), d = pick(people, 3); out.push({ trade: t.id, cat: 'switch', say: [`${first(c.name)} ke 200 likho`, 'nahi', `${first(d.name)} ne 450 diye`], want: { k: 'pay', who: d.name, amt: 450 } }); }
+    out.push({ trade: t.id, cat: 'switch', say: [`${first(pick(people, 1).name)} ne 350 diye`, 'nahi', 'zoravar ke 200 likho'], want: { k: 'ask' } });
     // a new sentence instead of yes: the new one wins
     { const c = pick(people, 1), d = pick(people, 2); out.push({ trade: t.id, cat: 'switch', say: [`${first(c.name)} ke 200 likho`, `${first(d.name)} ne 300 diye`], want: { k: 'pay', who: d.name, amt: 300 } }); }
+    // ---- Devanagari, as Chrome's and the built-in Hindi recognisers write it
+    {
+      const devPeople = people.filter((c) => DEV_NAME[first(c.name)]);
+      const dn = (c: { name: string }) => DEV_NAME[first(c.name)];
+      DEV_CREDIT.forEach((tpl, k) => { const c = pick(devPeople, k), [a, amt] = pick(DEV_AMTS, k); out.push({ trade: t.id, cat: 'dev-credit', say: [fill(tpl, dn(c), a)], want: { k: 'credit', who: c.name, amt } }); });
+      DEV_PAY.forEach((tpl, k) => { const c = pick(devPeople, k + 2), [a, amt] = pick(DEV_AMTS, k + 3); out.push({ trade: t.id, cat: 'dev-pay', say: [fill(tpl, dn(c), a)], want: { k: 'pay', who: c.name, amt } }); });
+      DEV_TASK.forEach((tpl, k) => { const c = pick(devPeople, k); out.push({ trade: t.id, cat: 'dev-task', say: [fill(tpl, dn(c), '')], want: { k: 'task' } }); });
+      DEV_INFO.forEach((q) => out.push({ trade: t.id, cat: 'dev-query', say: [q], want: { k: 'info' } }));
+      DEV_BAL.forEach((tpl, k) => { const c = pick(devPeople, k + 1); out.push({ trade: t.id, cat: 'dev-query', say: [fill(tpl, dn(c), '')], want: { k: 'info' } }); });
+      { const c = pick(devPeople, 3); out.push({ trade: t.id, cat: 'dev-credit', say: [`${dn(c)} के 200 लिखो`, 'हां'], want: { k: 'credit', who: c.name, amt: 200 } }); }
+      { const c = pick(devPeople, 5); out.push({ trade: t.id, cat: 'dev-pay', say: [`${dn(c)} ने 500 दिए`, 'नहीं 400'], want: { k: 'pay', who: c.name, amt: 400 } }); }
+      if (t.modules.includes('jobs')) {
+        const open = (s.jobs ?? []).filter((j) => j.status === 'open' && j.stage < readyStage(j) && DEV_NAME[first(s.customers.find((c) => c.id === j.customerId)!.name)]);
+        DEV_READY.forEach((tpl, k) => { const j = pick(open, k); if (!j) return; const c = s.customers.find((x) => x.id === j.customerId)!; out.push({ trade: t.id, cat: 'dev-ready', say: [fill(tpl, dn(c), '')], want: { k: 'ready', who: c.name } }); });
+      }
+      if (t.modules.includes('bookings')) DEV_BOOK.forEach((tpl, k) => { const c = pick(devPeople, k + 2); out.push({ trade: t.id, cat: 'dev-booking', say: [fill(tpl, dn(c), '')], want: { k: 'booking', who: c.name } }); });
+      for (const q of ['हां', 'नहीं', 'हेलो', 'अच्छा']) out.push({ trade: t.id, cat: 'dev-stray', say: [q], want: { k: 'none' } });
+    }
+    // ---- the command grammar Claude is asked to write (src/core/ai.ts): full names, as in the list
+    {
+      const g = (cat: string, say: string, want: Want) => out.push({ trade: t.id, cat: 'ai-grammar', say: [say], want });
+      people.slice(0, 4).forEach((c, k) => {
+        g('', `${c.name} ke ${200 + k * 50} likho ${k % 2 ? 'cheeni' : ''}`.trim(), { k: 'credit', who: c.name, amt: 200 + k * 50 });
+        g('', `${c.name} ne ${300 + k * 100} diye ${k % 2 ? 'upi' : 'cash'}`, { k: 'pay', who: c.name, amt: 300 + k * 100 });
+        g('', `${c.name} ne ${150 + k} diye`, { k: 'pay', who: c.name, amt: 150 + k });
+        g('', `${c.name} ka kitna baaki hai`, { k: 'info' });
+      });
+      for (const q of ['aaj kya hai', 'aaj kitna aaya', 'kis kis ke paise baaki hain']) g('', q, { k: 'info' });
+      g('', 'yaad dilana kal 10 baje bijli ka bill bharna hai', { k: 'task' });
+      g('', `yaad dilana ${first(people[1].name)} ko call karna hai shaam 5 baje`, { k: 'task' });
+      if (t.modules.includes('jobs')) {
+        const open = (s.jobs ?? []).filter((j) => j.status === 'open');
+        const notReady = open.filter((j) => j.stage < readyStage(j));
+        const nm = (id: string) => s.customers.find((c) => c.id === id)!.name;
+        notReady.slice(0, 2).forEach((j) => g('', `${nm(j.customerId)} ka order ready`, { k: 'ready', who: nm(j.customerId) }));
+        open.slice(0, 2).forEach((j) => g('', `${nm(j.customerId)} ne le liya`, { k: 'given', who: nm(j.customerId) }));
+        const sv = t.services.find((x) => !x.minutes) ?? t.services[0];
+        g('', `naya order ${people[3].name} ${(sv?.name ?? 'order').toLowerCase()} ${sv?.price ? sv.price * 2 : 600}`, { k: 'job', who: people[3].name });
+        g('', `naya order ${people[2].name} ${(sv?.name ?? 'order').toLowerCase()} ${sv?.price ? sv.price * 3 : 900} advance ${Math.min(100, Math.floor((sv?.price ? sv.price * 3 : 900) / 4))} friday tak`, { k: 'job', who: people[2].name });
+        g('', 'kitne order ready hain', { k: 'info' });
+      }
+      if (t.modules.includes('bookings')) {
+        const sv = t.services.find((x) => x.minutes);
+        g('', `${people[2].name} kal 4 baje ${(sv?.name ?? '').toLowerCase()}`.trim(), { k: 'booking', who: people[2].name });
+        g('', `${people[3].name} parso shaam 6 baje`, { k: 'booking', who: people[3].name });
+        g('', `${people[1].name} saturday 11 baje ${(sv?.name ?? '').toLowerCase()}`.trim(), { k: 'booking', who: people[1].name });
+        const today = (s.bookings ?? []).filter((b) => b.status === 'booked' && new Date(b.at).getDate() === 10);
+        const nm = (id?: string) => s.customers.find((c) => c.id === id)!.name;
+        if (today[0]) g('', `${nm(today[0].customerId)} aa gayi`, { k: 'came', who: nm(today[0].customerId) });
+        if (today[1]) g('', `${nm(today[1].customerId)} nahi aayi`, { k: 'noshow', who: nm(today[1].customerId) });
+        if (today[0]) g('', `${nm(today[0].customerId)} ki booking cancel karo`, { k: 'cancel', who: nm(today[0].customerId) });
+        g('', 'agla appointment kab hai', { k: 'info' });
+      }
+    }
     if (t.modules.includes('jobs')) for (const q of INFO_JOBS) out.push({ trade: t.id, cat: 'query', say: [q], want: { k: 'info' } });
   }
   return out;

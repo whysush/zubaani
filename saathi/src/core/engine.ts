@@ -381,6 +381,9 @@ export function step(state: EngineState, input: Input, ctx: EngineCtx): Result {
     }
 
     case 'whats_wrong': {
+      // a whole new sentence with a name ("Meena ke 200 likho") is a new command, not a fix to this one
+      const again = toks.length >= 3 ? interpret(text, ctx, lang).actions[0] : undefined;
+      if (again && again.customer.status !== 'none') return fresh({ ...state, phase: { k: 'idle' }, queue: [] }, input, ctx);
       if (amount && d.amount !== undefined) return advance(state, withAmount(d, amount), ctx);
       const t = new Set(toks.map((x) => x.n));
       const any = (...w: string[]) => w.some((x) => t.has(norm(x)));

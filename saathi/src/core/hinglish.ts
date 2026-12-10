@@ -4,14 +4,19 @@
 // Understanding never uses this: the engine reads the original transcript.
 import { normalizeName } from './match';
 import { nativeWord } from './nativeWords';
-import { dropSilentA, hasDevanagari, toRoman } from './text';
+import { dropSilentA, hasDevanagari, levenshtein, toRoman } from './text';
 
 type Named = { name: string; aliases?: string[] };
 
 /** Natural Roman spelling: long vowels kept readable, the silent "a" dropped (किसको = kisko). */
-const COMMON = new Map(Object.entries({ men: 'mein', me: 'mein', mem: 'mein', nahin: 'nahi', naheen: 'nahi', rupay: 'rupaye', rupe: 'rupaye', rupye: 'rupaye', die: 'diye', lie: 'liye', kie: 'kiye', gae: 'gaye', main: 'main' }));
+const COMMON = new Map(Object.entries({ men: 'mein', me: 'mein', mem: 'mein', nahin: 'nahi', naheen: 'nahi', nahim: 'nahi', rupay: 'rupaye', rupe: 'rupaye', rupye: 'rupaye', rupae: 'rupaye', rupaa: 'rupaye', die: 'diye', lie: 'liye', kie: 'kiye', gae: 'gaye', gai: 'gayi', ai: 'aayi', ae: 'aaye', main: 'main',
+  achchha: 'accha', achchhaa: 'accha', achha: 'accha', han: 'haan', haam: 'haan', hm: 'hmm', thik: 'theek', bakee: 'baaki', baki: 'baaki', bakaya: 'baaki', udhar: 'udhaar', likho: 'likho', vala: 'wala', vali: 'wali', vale: 'wale', vaala: 'wala', vaali: 'wali', vaale: 'wale', vo: 'woh', vah: 'woh', ve: 'woh', yah: 'yeh', ye: 'yeh',
+  kal: 'kal', aaj: 'aaj', parson: 'parso', sham: 'shaam', subah: 'subah', baje: 'baje', taiyar: 'taiyaar', tayyar: 'taiyaar', mangvana: 'mangwana', lagvana: 'lagwana', bhejo: 'bhejo', sau: 'sau', hajar: 'hazaar', hajaar: 'hazaar', jama: 'jama', dedh: 'dedh', dhai: 'dhai', sadhe: 'saadhe' }));
+/** Hindi words that are never a customer's name, however they sound. */
+const NEVER_NAME = new Set(['mein', 'nahi', 'hai', 'hain', 'haan', 'naam', 'kaam', 'kal', 'aaj', 'sau', 'ne', 'ko', 'ka', 'ke', 'ki', 'se', 'diye', 'diya', 'liye', 'liya', 'mile', 'mila', 'aaya', 'aaye', 'gaye', 'gaya', 'wala', 'wali', 'wale', 'accha', 'baaki', 'udhaar', 'likho', 'likh', 'jama', 'kitna', 'kitne', 'kaun', 'kya', 'kab', 'shaam', 'subah', 'baje', 'karna', 'jaana', 'dena', 'lena', 'saman', 'saaman', 'paise', 'rupaye', 'hisaab', 'khaate', 'khata']);
 function romanWord(w: string): string {
   const r = dropSilentA(toRoman(w).toLowerCase())
+    .replace(/rh/g, 'dh')                                          // ढ़: "saadhe", "dedh", "padhai", as people type it
     .replace(/ee$/, 'i').replace(/aa$/, 'a').replace(/oo$/, 'u')  // "paanee" → "paani", "denaa" → "dena", "shuroo" → "shuru"
     .replace(/^jor(?=$|[aeiou]|d)/, 'jod');                       // जोड़ → "jod", as it is usually typed
   return COMMON.get(r) ?? r;
@@ -30,6 +35,14 @@ export function toHinglish(text: string, names: Named[] = []): string {
   for (const n of names) for (const full of [n.name, ...(n.aliases ?? [])]) for (const part of full.split(/\s+/)) {
     if (part.length > 2 && !/^\d/.test(part) && sound(part).length > 1) known.set(sound(part), part);
   }
+  // the same sound is not enough: the spelling must be close too (मीना = Meena, but "mein" is not)
+  const nameFor = (roman: string) => {
+    if (roman.length < 3 || NEVER_NAME.has(roman) || sound(roman).length < 2) return undefined;
+    const part = known.get(sound(roman));
+    if (!part) return undefined;
+    const a = normalizeName(roman), b = normalizeName(part);
+    return a[0] === b[0] && levenshtein(a, b) <= Math.max(1, Math.floor(b.length / 3)) ? part : undefined;
+  };
   return text.split(/(\s+)/).map((w) => {
     if (!hasDevanagari(w) || /^\s+$/.test(w)) return w;
     const [, lead, core, tail] = w.match(/^([^ऀ-ॿ]*)([ऀ-ॿ]+)(.*)$/) ?? [, '', w, ''];
@@ -37,7 +50,7 @@ export function toHinglish(text: string, names: Named[] = []): string {
     if (english && !/^\d/.test(english)) return lead + english + tail;
     const roman = romanWord(core);
     // only words long enough to be names: "के" must stay "ke"
-    const name = roman.length > 2 && sound(roman).length > 1 ? known.get(sound(roman)) : undefined;
+    const name = nameFor(roman);
     return lead + (name ?? roman) + tail;
   }).join('').replace(/[।]/g, '.');
 }

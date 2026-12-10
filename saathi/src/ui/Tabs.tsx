@@ -13,6 +13,7 @@ import { askPin, isSealed, openBackup, sealBackup } from '../security';
 import { useAssistantCtx } from '../useAssistant';
 import { useHeard } from '../useHeard';
 import { VoiceSettings } from './Voice';
+import { AiSettings } from './AiSettings';
 import { Avatar, Field, Group, Icon, Switch, Title } from './kit';
 import { Lang, LANGS } from '../core/lang/langs';
 import { native } from '../voice/native';
@@ -409,6 +410,7 @@ export function SettingsTab() {
         {native && <Toggle on={!!shop.settings.lockMic} title={t('lockMic')} onClick={async () => put({ lockMic: (await native!.setLockMic({ on: !shop.settings.lockMic })).on })} />}
         {native && <Toggle on={!!shop.settings.bubble} title={t('bubble')} onClick={async () => put({ bubble: (await native!.setBubble({ on: !shop.settings.bubble })).on })} />}
       </Group>
+      <AiSettings />
       <Group title="Voice, payments and PIN">
         {([['Voice typing', 'Download once, then it works offline', <VoiceSettings key="v" />], ['UPI and shop name', shop.settings.upiId || 'Add your UPI ID for payment links', <ShopSettings key="s" />], ['PIN lock', 'For backups, exports and erasing data', <LockCard key="l" />]] as const).map(([title, sub, body]) => (
           <details key={title}>

@@ -6,6 +6,7 @@ import { demoShop } from '../src/core/demo';
 import { seedData } from '../src/core/seed';
 import { ShopData } from '../src/core/types';
 import { TradeId } from '../src/core/trades';
+import { prepare } from '../src/core/prepare';
 
 export const NOW = new Date(2026, 11, 10, 11, 0);
 export function sample(trade: TradeId): ShopData { return demoShop(trade, { ...seedData().settings, lang: 'hi' }, NOW.getTime()); }
@@ -14,7 +15,8 @@ export function chat(s: ShopData, lines: string[]) {
   const out: { said: string; en: string; tone?: string; chips: string[]; effects: Effect[] }[] = [];
   for (const l of lines) {
     const ctx: WorkCtx = { ...s, locked: false, lockedBalance: false, preferred: 'hi', now: NOW };
-    const r = saathiStep(state, { kind: 'text', text: l, source: 'console', via: 'mic' }, ctx);
+    const text = process.env.RAW ? l : prepare(l, [...s.customers, ...s.suppliers]);
+    const r = saathiStep(state, { kind: 'text', text, source: 'console', via: 'mic' }, ctx);
     for (const e of r.effects) s = applyOne(s, e);
     state = r.state;
     out.push({ said: l, en: r.reply.en, tone: r.reply.tone, chips: (r.reply.chips ?? []).map((c) => c.label), effects: r.effects });

@@ -48,7 +48,11 @@ delivery डिलीवरी डिलिवरी | litre लीटर लि
 one वन | two टू | three थ्री | four फोर | five फाइव | six सिक्स | seven सेवन | eight एट | nine नाइन | ten टेन | eleven इलेवन | twelve ट्वेल्व
 thirteen थर्टीन | fourteen फोर्टीन | fifteen फिफ्टीन | sixteen सिक्सटीन | seventeen सेवेंटीन | eighteen एटीन | nineteen नाइनटीन नाइंटीन
 twenty ट्वेंटी ट्वेन्टी | thirty थर्टी | forty फोर्टी | fifty फिफ्टी | sixty सिक्सटी | seventy सेवेंटी सेवंटी | eighty एटी | ninety नाइंटी नाइनटी
-hundred हंड्रेड हंड्रड | thousand थाउजेंड थाउजैंड`;
+hundred हंड्रेड हंड्रड | thousand थाउजेंड थाउजैंड
+ready रेडी रेड्डी | done डन | appointment अपॉइंटमेंट अपॉइंटमेंट अपॉइन्टमेंट अपोइंटमेंट एपॉइंटमेंट | booking बुकिंग | book बुक | upi यूपीआई यूपीआय यूपी | gpay जीपे जी-पे | google गूगल | phonepe फोनपे फ़ोनपे फोन-पे | paytm पेटीएम | online ऑनलाइन ऑनलाइन | cash कैश केश
+bill बिल | invoice इनवॉइस | due ड्यू | pending पेंडिंग | complete कंप्लीट कम्प्लीट | deliver डिलीवर | delivered डिलीवर्ड | pickup पिकअप | service सर्विस | haircut हेयरकट | facial फेशियल | laundry लॉन्ड्री लांड्री | dry ड्राई | clean क्लीन
+advance एडवांस एडवान्स | discount डिस्काउंट | stock स्टॉक | supplier सप्लायर | sorry सॉरी | okay ओके | ok ओक | hello हेलो हैलो | hi हाय | thanks थैंक्स | please प्लीज | yes यस | no नो | today टुडे | tomorrow टुमारो | monday मंडे | tuesday ट्यूज़डे | wednesday वेडनेसडे | thursday थर्सडे | friday फ्राइडे | saturday सैटरडे | sunday संडे
+mobile मोबाइल | phone फोन फ़ोन | screen स्क्रीन | battery बैटरी | repair रिपेयर | cake केक | tiffin टिफिन | shirt शर्ट | pant पैंट | blouse ब्लाउज | suit सूट | saree साड़ी | cylinder सिलेंडर | gas गैस | rent रेंट | fees फीस | emi ईएमआई | note नोट | remind रिमाइंड | message मैसेज | whatsapp व्हाट्सएप व्हाट्सऐप | send सेंड | sms एसएमएस | qr क्यूआर | code कोड | summary समरी | report रिपोर्ट | khata खाता`;
 
 const NATIVE = new Map<string, string>();
 for (const row of ENGLISH_IN_HINDI.split(/[|\n]/)) {

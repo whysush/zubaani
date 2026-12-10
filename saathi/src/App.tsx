@@ -231,6 +231,7 @@ function SidePanel({ onPick }: { onPick: () => void }) {
   const shop = useShop();
   const a = useAssistantCtx();
   const trade = tradeOf(shop.profile?.trade);
+  const sample = store.mode() === 'sample';
   const pick = (t: TradeId) => {
     a.dismiss(); store.loadDemo(t); onPick();
   };
@@ -239,7 +240,7 @@ function SidePanel({ onPick }: { onPick: () => void }) {
       <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ink text-white"><Icon name="mic" size={20} /></span><span className="text-[18px] font-bold">Saathi <span className="font-normal text-muted">by Zubaani</span></span></div><ModeToggle big /></div>
       <h1 className="mt-7 text-[40px] font-bold leading-[1.15] tracking-[-0.03em]">Say it in your language. Saathi keeps the book.</h1>
       <p className="mt-3.5 text-[17px] leading-normal text-[#555]">A voice assistant for small Indian businesses. Describe your business and Saathi suggests the parts you need. Nothing is saved until you say yes.</p>
-      {shop.profile?.setUp && (
+      {sample && shop.profile?.setUp && (
         <>
           <div className="sec mt-9">Try a sentence ({trade.short})</div>
           <div className="border-t border-line">
@@ -251,14 +252,16 @@ function SidePanel({ onPick }: { onPick: () => void }) {
           </div>
         </>
       )}
+      {sample && <>
       <div className="sec mt-7">Open a sample business</div>
       <div className="flex flex-wrap gap-2">
         {TRADES.filter((t) => t.id !== 'other').map((t) => (
           <button key={t.id} data-demo={t.id} onClick={() => pick(t.id)} className={`chip ${shop.profile?.trade === t.id && shop.profile.setUp ? '!bg-ink text-white' : '!bg-white'}`}>{t.short}</button>
         ))}
       </div>
-      {store.mode() === 'sample' && <button data-testid="own-setup" onClick={() => { a.dismiss(); store.setMode('own'); }} className="btn-main btn-big mt-7 self-start px-7">Go to my own business</button>}
-      <p className="mt-6 text-[13px] text-muted">Speech is turned into text on this computer. Nothing is uploaded. Works offline after the first visit. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
+      </>}
+      {sample && <button data-testid="own-setup" onClick={() => { a.dismiss(); store.setMode('own'); }} className="btn-main btn-big mt-7 self-start px-7">Go to my own business</button>}
+      <p className="mt-6 text-[13px] text-muted">Your book stays on this device. In Chrome and Edge, speech is turned into text by the browser; offline, the built-in voice is used. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
     </aside>
   );
 }
