@@ -41,7 +41,7 @@ export const HINDI_NATIVE: string[] = [
 
 const key = (w: string) => w.normalize('NFC').replace(/\u093c/g, '').replace(/\u0901/g, '\u0902'); // no nukta, ँ = ं
 /** English words as speech recognition writes them in Hindi. */
-const ENGLISH_IN_HINDI = `
+export const ENGLISH_IN_HINDI = `
 balance बैलेंस बेलेंस बैलेन्स | account अकाउंट एकाउंट अकाउन्ट | add ऐड एड ऐड्ड एड्ड | remove रिमूव | delete डिलीट | cancel कैंसिल कैंसल | minus माइनस
 paid पेड | payment पेमेंट पेमेन्ट | credit क्रेडिट | rupees रुपीज रुपीस रूपीज रूपीस | customer कस्टमर | open ओपन | new न्यू | half हाफ | full फुल | show शो
 delivery डिलीवरी डिलिवरी | litre लीटर लिटर | packet पैकेट | can कैन केन | list लिस्ट | reminder रिमाइंडर | order ऑर्डर आर्डर | call कॉल काल | entry एंट्री | total टोटल | flat फ्लैट | building बिल्डिंग

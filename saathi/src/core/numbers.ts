@@ -81,9 +81,11 @@ export interface NumberSpan {
 export function parseNumberAt(tokens: Token[], start: number): NumberSpan | null {
   let total = 0, cur = 0, mod = 0;
   let i = start, lastEnd = start, lastKind: string | null = null;
+  let lastTens = false; // the word just read was twenty, thirty … ninety
   let confusable = false, hasWords = false, hasMultiplier = false, any = false;
   while (i < tokens.length) {
-    const t = classifyNumberToken(tokens[i].n);
+    // a surname such as "Das", marked by phrases.ts, is not ten
+    const t = /^[a-z]+\u200d$/i.test(tokens[i].src) ? null : classifyNumberToken(tokens[i].n);
     if (!t) break;
     if (t.kind === 'mod') {
       if (mod !== 0) break;
@@ -91,8 +93,9 @@ export function parseNumberAt(tokens: Token[], start: number): NumberSpan | null
     }
     if (t.kind === 'base' || t.kind === 'frac') {
       if (any && lastKind !== 'mult') {
-        // allow English compounds: "twenty five"
-        const canCompound = t.kind === 'base' && cur >= 20 && cur < 100 && cur % 10 === 0 && t.v < 10;
+        // English compounds: "twenty five", "one hundred twenty five" (never "₹120, 5")
+        const tens = cur % 100;
+        const canCompound = t.kind === 'base' && t.v > 0 && t.v < 10 && tens >= 20 && tens % 10 === 0 && lastTens && (cur < 100 || !!t.english); // Hindi has a word for each: "ek sau bees do kilo" is 120 and 2
         if (!canCompound) break;
       }
       cur += t.v + mod;
@@ -107,6 +110,7 @@ export function parseNumberAt(tokens: Token[], start: number): NumberSpan | null
     }
     if (tokens[i].word || !/^\d/.test(tokens[i].n)) hasWords = true;
     if (CONFUSABLE_WORDS.has(tokens[i].n)) confusable = true;
+    lastTens = t.kind === 'base' && t.v >= 20 && t.v < 100 && t.v % 10 === 0;
     any = true; lastKind = t.kind; i++; lastEnd = i;
   }
   if (!any) return null;

@@ -4,6 +4,7 @@
 //   browser, offline, and the sound never leaves the device) → the browser's own
 //   (Chrome, Edge, Safari) → our server's Wispr key. With none of these, the app
 //   offers to download the built-in model.
+import type { Heard } from './features';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lang, langInfo } from '../core/lang/langs';
 import { builtInSupported, checkPack, downloadEars, packState, partner, transcribe, warmUp } from './builtin';
@@ -16,7 +17,7 @@ import { wisprAvailable } from './wispr';
 export type HeardBy = 'device' | 'phone' | 'browser' | 'cloud';
 export type MicError = 'short' | 'quiet' | 'clipping' | 'noisy' | 'empty' | 'unsupported' | 'denied' | 'nomic' | 'hearFailed';
 export type MicOutcome =
-  | { kind: 'text'; text: string; alternatives: string[]; blob?: Blob; by?: HeardBy }
+  | { kind: 'text'; text: string; alternatives: string[]; heard?: Heard[]; blob?: Blob; by?: HeardBy } // `heard`: what each of the app's own models wrote
   | { kind: 'error'; error: MicError; offer?: boolean } // offer: the built-in voice may do better
   | { kind: 'offline'; blob?: Blob }
   | { kind: 'retry'; why?: 'internet' | 'firefox' } // the online recogniser dropped (or Firefox's has no model for this language): the built-in voice from now, say it again
@@ -234,8 +235,8 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
         const pcm = await toPcm(s.chunks);
         measure(s, pcm); // including the end, which the last check had not seen
         if (mine !== epoch.current) return;
-        const text = auto && !s.watch.heard() ? '' : await transcribe(pcm, s.lang);
-        if (text) tell({ kind: 'text', text, alternatives: [], by: 'device' });
+        const heard = auto && !s.watch.heard() ? [] : await transcribe(pcm, s.lang);
+        if (heard.length) tell({ kind: 'text', text: heard[0].text, alternatives: [], heard, by: 'device' });
         else if (auto) tell({ kind: 'none' });
         else tell({ kind: 'error', error: s.avgDb !== undefined && s.avgDb < QUIET_DBFS && !s.watch.heard() ? 'quiet' : 'empty' });
       } catch {

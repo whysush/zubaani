@@ -2,7 +2,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import mjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
-import { certainty, decode, MEL_BANDS, melFeatures, parseVocab, Vocab } from './features';
+import { afterRunUp, certainty, decode, Heard, MEL_BANDS, melFeatures, parseVocab, SAMPLE_RATE, Vocab, withRunUp } from './features';
 import { packFiles, readModel, VOICE_FILES } from './modelStore';
 import { Lang } from '../core/lang/langs';
 import { letterIds } from './voiceText';
@@ -22,22 +22,22 @@ const floats = (data: Float32Array, dims: number[]) => new ort.Tensor('float32',
 const ones = (n: number) => floats(new Float32Array(n).fill(1), [1, 1, n]);
 
 let ears: { session: ort.InferenceSession; vocab: Vocab }[] = [];
-async function hear(pcm: Float32Array): Promise<string> {
+async function hear(sound: Float32Array): Promise<Heard[]> {
   if (!ears.length) throw new Error('not loaded');
+  const { pcm, cut } = withRunUp(sound);
   const { data, frames, valid } = melFeatures(pcm);
-  if (valid < 20) return '';
-  // Hindi and English: both models listen, and the surer one is right
-  let text = '', sure = -Infinity;
+  if (sound.length < SAMPLE_RATE / 5) return [];
+  // Hindi and English: both models listen, and the app decides which one makes sense (core/sense.ts)
+  const out: Heard[] = [];
   for (const { session, vocab } of ears) {
-    const out = await session.run({
+    const r = await session.run({
       audio_signal: floats(data, [1, MEL_BANDS, frames]),
       length: new ort.Tensor('int64', BigInt64Array.of(BigInt(valid)), [1]),
     });
-    const scores = out[session.outputNames[0]];
-    const c = certainty(scores.data as Float32Array, scores.dims[2], vocab);
-    if (c > sure) { sure = c; text = decode(scores.data as Float32Array, scores.dims[2], vocab); }
+    const size = r[session.outputNames[0]].dims[2], scores = afterRunUp(r[session.outputNames[0]].data as Float32Array, size, cut);
+    out.push({ text: decode(scores, size, vocab), sure: certainty(scores, size, vocab) });
   }
-  return text;
+  return out.filter((x) => x.text).sort((x, y) => y.sure - x.sure);
 }
 
 // Supertonic's own steps: how long → what it sounds like → refine from noise → sound
@@ -77,7 +77,7 @@ async function say(text: string, lang: 'hi' | 'en'): Promise<Float32Array> {
   return (await run(v.vocoder, { latent: x })).data.slice(0, samples) as Float32Array;
 }
 
-async function work(job: Job): Promise<string | Float32Array | null> {
+async function work(job: Job): Promise<Heard[] | Float32Array | null> {
   if (job.do === 'hear') return hear(job.pcm);
   if (job.do === 'say') return say(job.text, job.lang);
   if (job.do === 'loadVoice') await loadVoice();

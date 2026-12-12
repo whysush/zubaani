@@ -312,7 +312,8 @@ function understand(state: EngineState, text: string, ctx: WorkCtx, source: Sour
     if (!hit || hit.match.status !== 'resolved') return false;
     return r.toks.every((t, i) => when.used.has(i) || hit.idx.includes(i) || STOP.has(t.n) || TIME_WORDS.has(t.n) || /^\d/.test(t.raw) || bookWords.has(t.n));
   })();
-  if (B && when?.hasTime && !any(r, CREDIT_WORDS) && (any(r, bookWords) || onlyNameAndTime || (service && (service.minutes || !J)) || /\b(appointment|booking|book)\b/i.test(text))) {
+  const sending = /\b(?:saa?maa?n|parcel|maal|bill|paise|paisa)\s+(?:bhej|pahunch|de aa)/i.test(text); // an errand, not a visit
+  if (B && when?.hasTime && !sending && !any(r, CREDIT_WORDS) && (any(r, bookWords) || onlyNameAndTime || (service && (service.minutes || !J)) || /\b(appointment|booking|book)\b/i.test(text))) {
     const skip = new Set(when.used);
     const who = whoIn(r, ctx, skip, new Set([...bookWords, ...list.flatMap((x) => x.name.split(/\s+/).map(norm))]));
     const realWord = [...bookWords].some((w) => r.n.has(w) && !GENERIC_VISIT.has(w));
@@ -760,7 +761,7 @@ export function saathiStep(state: EngineState, input: Input, ctx: WorkCtx): Resu
 
 const REPEAT_DAILY = W('roz rozana daily everyday');
 const REPEAT_MONTHLY = W('monthly mahina mahine mahinay month per');
-const SKIP_WORDS = W('nahi nahin mat band skip chhutti off leave nai');
+const SKIP_WORDS = W('nahi nahin mat band skip chhutti leave nai'); // and "off", which norm() would make the same as "of"
 const BILL_WORDS = W('bill hisaab hisab invoice');
 const RESUME_WORDS = W('shuru chalu resume restart wapas phir firse dobara');
 const STOP_FOR_GOOD = W('hamesha permanently forever bilkul');
@@ -805,6 +806,7 @@ export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>;
   const subs = (ctx.subscriptions ?? []);
   const live = subs.filter((s) => !s.stopped);
   const has = (s: Set<string>) => [...s].some((w) => r.n.has(w));
+  const skips = has(SKIP_WORDS) || r.toks.some((t) => t.raw === 'off');
   const amounts = r.nums.filter((x) => !TIME_WORDS.has(r.toks[x.end]?.n ?? ''));
 
   // "kis kis ke paise baaki hain"
@@ -825,7 +827,7 @@ export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>;
     const pastCame = has(W('aayi aaya aaye aai ayi aya came')) && !r.n.has('kal') && !r.n.has('parso');
     const visitToday = (ctx.bookings ?? []).some((b) => b.customerId === m.customer!.id && b.status === 'booked' && sameDay(b.at, now));
     if (pastCame && visitToday) return null;
-    if (has(BILL_WORDS) && !asksOnly && !amounts.some((x) => x.value >= 50)) {
+    if (has(BILL_WORDS) && !asksOnly && !/\b(?:yaad|remind|reminder|bhejna)\b/i.test(r.text) && !amounts.some((x) => x.value >= 50)) {
       const month = monthIn(r, now);
       const bill = planBill(sub, month, now, lookupProduct(sub.item, ctx.products, ctx.learned)?.price);
       const billed = sub.billed?.[month];
@@ -836,10 +838,11 @@ export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>;
       const d: PlanDraft = { k: 'plan_bill', subId: sub.id, month, amount: bill.amount, text: `${sub.item}, ${mName}` };
       return ask(state, { at: 'confirm', d: d as unknown as Draft, card: say(lang, 'confirm', `${name} — ${detail}. Add to the khata?`, `${name} — ${detail}. Khaate mein likh dein?`, { chips: yesNo(lang) }) });
     }
-    if (has(RESUME_WORDS) && !has(SKIP_WORDS) && !amounts.some((x) => x.value >= 50)) {
+    const money = r.toks.some((t) => /^(?:ru[pb]|rs$|₹|taka$)/.test(t.n)); // "… rupees wapas", in any language, is money coming back
+    if (has(RESUME_WORDS) && !skips && !money && !(amounts.length && has(W('diye diya kiye kiya de di paid gave'))) && !amounts.some((x) => x.value >= 50)) {
       return ask(state, { at: 'confirm', d: { k: 'plan_resume', subId: sub.id } as unknown as Draft, card: say(lang, 'confirm', `Start ${name}'s ${sub.item} again from tomorrow?`, `${name} ka ${sub.item} kal se phir shuru karein?`, { chips: yesNo(lang) }) });
     }
-    if (has(SKIP_WORDS) && !amounts.some((x) => x.value >= 50 && !UNIT_DAYS.has(r.toks[x.end]?.n ?? ''))) {
+    if (skips && !amounts.some((x) => x.value >= 50 && !UNIT_DAYS.has(r.toks[x.end]?.n ?? ''))) {
       if (has(STOP_FOR_GOOD) || (r.n.has('band') && !amounts.length && !r.n.has('kal') && !r.n.has(norm('aaj')) && !r.n.has(norm('tomorrow')) && !r.n.has('today'))) {
         return ask(state, { at: 'confirm', d: { k: 'plan_stop', subId: sub.id } as unknown as Draft, card: say(lang, 'confirm', `Stop ${name}'s ${sub.item}? It can be started again.`, `${name} ka ${sub.item} band karein? Baad mein phir shuru ho sakta hai.`, { chips: yesNo(lang) }) });
       }
@@ -852,7 +855,7 @@ export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>;
   // a new plan: "roz lunch tiffin 90", "fees 1500 har mahine", "membership 1000 monthly"
   const daily = has(REPEAT_DAILY) || /\b(har|every)\s+(din|day)\b/i.test(r.text);
   const monthly = has(REPEAT_MONTHLY) || /\b(har|every|per)\s+(mahine|mahina|month)\b/i.test(r.text);
-  if (isOn(ctx.profile, 'plans') && ((trade.id !== 'kirana' && trade.id !== 'dairy') || r.n.has('plan')) && (daily || monthly) && amounts.length && !has(BILL_WORDS) && !has(SKIP_WORDS)) {
+  if (isOn(ctx.profile, 'plans') && ((trade.id !== 'kirana' && trade.id !== 'dairy') || r.n.has('plan')) && (daily || monthly) && amounts.length && !has(BILL_WORDS) && !skips) {
     const who = whoIn(r, ctx, new Set());
     const list = servicesOf(ctx.profile, trade);
     const service = findService(list, r.toks.map((t) => t.n));

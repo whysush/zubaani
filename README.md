@@ -1,7 +1,8 @@
-# Zubaani (ज़ुबानी): a voice khata for kirana shops
+# Zubaani (ज़ुबानी): a voice assistant for every small business
 
-Kirana credit has always run on *zubaani hisaab*: accounts kept by word of mouth. Zubaani keeps that habit and turns it
-into a reliable record. The shopkeeper says one sentence, checks it on the screen, says "haan", and it is saved.
+Zubaani is for every small business, because the app adapts itself to the business you run. Small businesses have always
+run on *zubaani hisaab*: accounts kept by word of mouth. Zubaani keeps that habit and turns it into a reliable record.
+The owner says one sentence, checks it on the screen, says "haan", and it is saved.
 
 **Live app:** https://whysush.github.io/zubaani/ · **Version 2.0.0** (finale build)
 
@@ -135,8 +136,14 @@ Punjabi. The app is in English, with the chosen language in brackets.
 
 **Accuracy** (details in [Evaluation](docs/EVALUATION.md)). On 25 clear recordings in each language, 16.5% of Hindi words and 3.4% of Indian English words were wrong.
 The right language was chosen for all 50. On 15 clear recordings in each of the other languages, 17% to 29% of words were
-wrong, and 41% in Malayalam. Real shops, noise and real phones have not been tested, so **always check the name and the
-amount before saying yes**. Native speakers have not yet checked the 10 languages other than Hindi and English.
+wrong, and 41% in Malayalam. Native speakers have not yet checked the 10 languages other
+than Hindi and English.
+
+**Whole sentences, offline** (12 December 2026). 2,620 recordings of sentences kept aside until the end were scored once:
+10 languages, computer-made Indian voices, with simulated shop noise, echo and phone sound. The right card came up for
+**66.1%**, up from 41.7% before this work. With no added noise it was 70.5%; in loud shop noise, 51.7%. For 360 of the
+2,620 (14%), the app offered a wrong card. Nothing is saved until you say yes, so **always check the name and the amount
+first**. These are not real people in real shops: that test is still to be done.
 
 ## How it works
 

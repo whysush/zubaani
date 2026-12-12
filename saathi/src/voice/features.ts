@@ -137,3 +137,24 @@ export function trimSilence(pcm: Float32Array, margin = 0.3): Float32Array {
   const pad = Math.round(margin * 50);
   return pcm.subarray(Math.max(0, a - pad) * step, Math.min(n, b + 1 + pad) * step);
 }
+
+const LEAD = 0.4, GAP = 0.2;
+/**
+ * The speech models often write nothing for the first word of a sentence, however clearly it is said, and that
+ * word is usually the customer's name. With something spoken just before it, they hear it. So the beginning is
+ * played twice, and what the model wrote for the first time is left out (`cut`).
+ * Measured on 100 sentences per language, first word heard: Gujarati 56 to 90, Marathi 58 to 89, Kannada 60 to 92.
+ */
+export function withRunUp(pcm: Float32Array, margin = 0.3): { pcm: Float32Array; cut: number } {
+  const lead = Math.min(pcm.length, Math.round((margin + LEAD) * RATE)), from = lead + GAP * RATE;
+  const out = new Float32Array(from + pcm.length);
+  out.set(pcm.subarray(0, lead));
+  out.set(pcm, from);
+  return { pcm: out, cut: from / out.length };
+}
+/** The model's scores without the run-up. */
+export const afterRunUp = (scores: Float32Array, size: number, cut: number): Float32Array =>
+  scores.subarray(Math.floor((scores.length / size) * cut) * size);
+
+/** What one model heard, and how sure it is. */
+export interface Heard { text: string; sure: number }

@@ -11,9 +11,12 @@ type Named = { name: string; aliases?: string[] };
 /** Natural Roman spelling: long vowels kept readable, the silent "a" dropped (किसको = kisko). */
 const COMMON = new Map(Object.entries({ men: 'mein', me: 'mein', mem: 'mein', nahin: 'nahi', naheen: 'nahi', nahim: 'nahi', rupay: 'rupaye', rupe: 'rupaye', rupye: 'rupaye', rupae: 'rupaye', rupaa: 'rupaye', die: 'diye', lie: 'liye', kie: 'kiye', gae: 'gaye', gai: 'gayi', ai: 'aayi', ae: 'aaye', main: 'main',
   achchha: 'accha', achchhaa: 'accha', achha: 'accha', han: 'haan', haam: 'haan', hm: 'hmm', thik: 'theek', bakee: 'baaki', baki: 'baaki', bakaya: 'baaki', udhar: 'udhaar', likho: 'likho', vala: 'wala', vali: 'wali', vale: 'wale', vaala: 'wala', vaali: 'wali', vaale: 'wale', vo: 'woh', vah: 'woh', ve: 'woh', yah: 'yeh', ye: 'yeh',
-  kal: 'kal', aaj: 'aaj', parson: 'parso', sham: 'shaam', subah: 'subah', baje: 'baje', taiyar: 'taiyaar', tayyar: 'taiyaar', mangvana: 'mangwana', lagvana: 'lagwana', bhejo: 'bhejo', sau: 'sau', hajar: 'hazaar', hajaar: 'hazaar', jama: 'jama', dedh: 'dedh', dhai: 'dhai', sadhe: 'saadhe' }));
+  kal: 'kal', aaj: 'aaj', parson: 'parso', sham: 'shaam', subah: 'subah', baje: 'baje', taiyar: 'taiyaar', tayyar: 'taiyaar', mangvana: 'mangwana', lagvana: 'lagwana', bhejo: 'bhejo', sau: 'sau', hajar: 'hazaar', hajaar: 'hazaar', jama: 'jama', dedh: 'dedh', dhai: 'dhai', sadhe: 'saadhe',
+  // as the offline model writes them
+  nanbar: 'number', stetas: 'status', stetes: 'status', pedikyor: 'pedicure', tagaada: 'tagada', nambar: 'number', graahak: 'grahak', taaim: 'time', phiks: 'fix', fiks: 'fix', shipht: 'shift', shift: 'shift', edres: 'address', aidres: 'address', aai: 'aayi', aae: 'aaye', bhaai: 'bhai', saamaan: 'saaman', vaapas: 'wapas', dikhaao: 'dikhao', bataao: 'batao', lautaae: 'lautaye', chukaae: 'chukaye', sev: 'save', chaahie: 'chahiye', naagad: 'nagad', naagat: 'nagad', nagat: 'nagad',
+  roopye: 'rupaye', roopae: 'rupaye', roopay: 'rupaye', roopaye: 'rupaye', dhaai: 'dhai', deedi: 'didi', deejie: 'dijiye', deejiye: 'dijiye', dijie: 'dijiye', kaail: 'call', kail: 'call', kaise: 'kaise', paay: 'pay', kleeiyar: 'clear', kliyar: 'clear', phrom: 'from', phor: 'for', klaas: 'class', plaan: 'plan', lanch: 'lunch', thaali: 'thali', paarsal: 'parcel', trening: 'training', choklet: 'chocolate', mesej: 'message', maisej: 'message', mesaij: 'message', dilaana: 'dilana', rakhana: 'rakhna', bulaaya: 'bulaya', ped: 'paid', maark: 'mark', baink: 'bank', kapre: 'kapde', mahinaa: 'mahina', maheene: 'mahine', poora: 'poora', poorn: 'poora', pooa: 'poora', poov: 'poora', sinh: 'singh' }));
 /** Hindi words that are never a customer's name, however they sound. */
-const NEVER_NAME = new Set(['mein', 'nahi', 'hai', 'hain', 'haan', 'naam', 'kaam', 'kal', 'aaj', 'sau', 'ne', 'ko', 'ka', 'ke', 'ki', 'se', 'diye', 'diya', 'liye', 'liya', 'mile', 'mila', 'aaya', 'aaye', 'gaye', 'gaya', 'wala', 'wali', 'wale', 'accha', 'baaki', 'udhaar', 'likho', 'likh', 'jama', 'kitna', 'kitne', 'kaun', 'kya', 'kab', 'shaam', 'subah', 'baje', 'karna', 'jaana', 'dena', 'lena', 'saman', 'saaman', 'paise', 'rupaye', 'hisaab', 'khaate', 'khata']);
+const NEVER_NAME = new Set(['mein', 'nahi', 'hai', 'hain', 'haan', 'naam', 'kaam', 'kal', 'aaj', 'sau', 'ne', 'ko', 'ka', 'ke', 'ki', 'se', 'diye', 'diya', 'liye', 'liya', 'mile', 'mila', 'aaya', 'aaye', 'gaye', 'gaya', 'wala', 'wali', 'wale', 'accha', 'baaki', 'udhaar', 'likho', 'likh', 'jama', 'kitna', 'kitne', 'kaun', 'kya', 'kab', 'shaam', 'subah', 'baje', 'karna', 'jaana', 'dena', 'lena', 'saman', 'saaman', 'paise', 'rupaye', 'hisaab', 'khaate', 'khata', 'kar', 'karo', 'kal', 'kaha', 'sab', 'aur', 'par']);
 function romanWord(w: string): string {
   const r = dropSilentA(toRoman(w).toLowerCase())
     .replace(/rh/g, 'dh')                                          // ढ़: "saadhe", "dedh", "padhai", as people type it
@@ -48,7 +51,7 @@ export function toHinglish(text: string, names: Named[] = []): string {
     const [, lead, core, tail] = w.match(/^([^ऀ-ॿ]*)([ऀ-ॿ]+)(.*)$/) ?? [, '', w, ''];
     const english = nativeWord(core);
     if (english && !/^\d/.test(english)) return lead + english + tail;
-    const roman = romanWord(core);
+    const roman = core === 'आ' ? 'aa' : romanWord(core);
     // only words long enough to be names: "के" must stay "ke"
     const name = nameFor(roman);
     return lead + (name ?? roman) + tail;

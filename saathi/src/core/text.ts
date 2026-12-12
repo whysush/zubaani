@@ -213,3 +213,11 @@ export function similarity(a: string, b: string): number {
   const m = Math.max(a.length, b.length);
   return m === 0 ? 1 : 1 - levenshtein(a, b) / m;
 }
+
+// Vowel signs of the Indian scripts, and the letters that are vowels already. A speech model sometimes writes two
+// signs on one letter ("লেিখে", "दिएे"); no such spelling exists, and the first is nearly always the right one.
+const SIGN = '[\\u093e-\\u094c\\u09be-\\u09cc\\u0a3e-\\u0a4c\\u0abe-\\u0acc\\u0b3e-\\u0b4c\\u0bbe-\\u0bcc\\u0c3e-\\u0c4c\\u0cbe-\\u0ccc\\u0d3e-\\u0d4c]';
+const TWO_SIGNS = new RegExp(`(${SIGN})${SIGN}+`, 'g');
+const VOWEL_SIGN = new RegExp(`([अ-औঅ-ঔਅ-ਔઅ-ઔଅ-ଔஅ-ஔఅ-ఔಅ-ಔഅ-ഔ])(?:${SIGN}|[\\u094d\\u09cd\\u0acd\\u0bcd\\u0c4d\\u0ccd\\u0d4d])+`, 'g');
+const LOST_SIGN = new RegExp(`(^|\\s)${SIGN}+`, 'g');
+export const oneSign = (s: string) => s.normalize('NFC').replace(TWO_SIGNS, '$1').replace(VOWEL_SIGN, '$1').replace(LOST_SIGN, '$1');

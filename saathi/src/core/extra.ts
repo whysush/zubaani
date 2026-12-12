@@ -4,6 +4,7 @@
 // month's takings, opening a page, ticking off a to-do, and money for a supplier.
 // Each one either answers here, shows a card that saves only on a yes, or rewrites the
 // sentence into one the engine already handles. Anything else returns null, unchanged.
+import { markNames } from './phrases';
 import { Customer, Income, LedgerEntry, Source, Supplier, Task } from './types';
 import { Effect, EngineState, Page, Reply, Result, step } from './engine';
 import type { WorkCtx, WorkPending } from './work';
@@ -86,7 +87,7 @@ const confirmCard = (state: EngineState, en: string, hi: string, effects: Effect
 };
 /** Hand a rewritten sentence to the engines (never back to this module). */
 function rewrite(state: EngineState, text: string, ctx: WorkCtx, source: Source, extra: Partial<Reply> = {}, khataOnly = false): Result {
-  const input = { kind: 'text' as const, text, source, via: 'mic' as const };
+  const input = { kind: 'text' as const, text: markNames(text, ctx.customers), source, via: 'mic' as const };
   const r = (khataOnly ? null : workStep({ ...state, work: undefined }, input, ctx)) ?? step({ ...state, work: undefined }, input, ctx);
   return { ...r, reply: { ...r.reply, ...extra } };
 }
@@ -228,7 +229,7 @@ export function extraStep(state: EngineState, raw: string, ctx: WorkCtx, source:
   }
 
   // supplier money: there are no supplier accounts, so say so plainly
-  const sup = !s.customer && !s.many ? supplierIn(s.toks, ctx.suppliers ?? []) : undefined;
+  const sup = !s.customer && !s.many && !/\b(?:naya|nayi|new|add|create)\b.*\b(?:customer|grahak|client|khata|account)\b/.test(s.text) ? supplierIn(s.toks, ctx.suppliers ?? []) : undefined;
   if (sup && !/\b(?:maal|mal|saman|samaan|stock|kharida|kharide|mangaya|mangwaya|kal|parso|baje|karna|karni|karne|yaad|remind|phone|call|milna|jaana|jana|lana|tomorrow|wala|wali|kaam)\b/.test(s.text) && (amount || /\b(?:dena|dene|owe|udhaar|udhar|baaki|kitna)\b/.test(s.text))) {
     return done({ ...state, missed: raw }, say(lang, 'info', `Zubaani keeps accounts for customers, not suppliers, so nothing is saved for ${sup.name}. Save it as a to-do?`, `Zubaani grahakon ka khata rakhta hai, supplier ka nahi, isliye ${sup.name} ke liye kuch save nahi hua. Kaam ki list mein daal doon?`, {
       chips: [{ label: lang === 'hi' ? 'Save as a to-do (Kaam mein daalein)' : 'Save as a to-do', value: '+todo', kind: 'neutral' }],

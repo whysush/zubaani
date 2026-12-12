@@ -7,6 +7,7 @@ import { TRADES, TradeId } from '../src/core/trades';
 import { readyStage } from '../src/core/work';
 import { Effect } from '../src/core/engine';
 import { ShopData } from '../src/core/types';
+import { Lang } from '../src/core/lang/langs';
 
 export type Want =
   | { k: 'credit' | 'pay'; who: string; amt: number }
@@ -32,7 +33,7 @@ export type Want =
   | { k: 'newcust'; name: string; flat?: string; building?: string; nick?: string }; // a new customer, each part in its own place
 export interface Case { trade: TradeId; cat: string; say: string[]; want: Want }
 
-const AMTS: [string, number][] = [
+export const AMTS: [string, number][] = [
   ['500', 500], ['₹300', 300], ['200 rupaye', 200], ['150 rs', 150], ['paanch sau', 500], ['do sau', 200],
   ['dedh sau', 150], ['dhai sau', 250], ['ek hazaar', 1000], ['teen sau pachaas', 350], ['1200', 1200], ['80', 80],
 ];
@@ -76,8 +77,8 @@ const BAL = ['{n} ka kitna baaki hai', '{n} ka hisaab batao', 'how much does {n}
 const TASKS = ['kal {n} ko call karna hai', 'yaad dilana gas cylinder mangana hai', 'remind me to call {n} at 5', 'shaam ko bank jaana hai', 'parso supplier ko payment karna hai', 'kal subah 10 baje bijli ka bill bharna hai', 'note karo naya mirror lagwana hai'];
 
 
-const DEV_NAME: Record<string, string> = { Ramesh: 'रमेश', Sunita: 'सुनीता', Anil: 'अनिल', Pappu: 'पप्पू', Priya: 'प्रिया', Meena: 'मीना', Anjali: 'अंजलि', Neha: 'नेहा', Rohan: 'रोहन', Amit: 'अमित', Farah: 'फराह', Kavita: 'कविता' };
-const DEV_AMTS: [string, number][] = [['500', 500], ['₹300', 300], ['200 रुपये', 200], ['पांच सौ', 500], ['डेढ़ सौ', 150], ['ढाई सौ', 250], ['एक हजार', 1000], ['1200', 1200], ['दो सौ रुपए', 200], ['₹80', 80], ['साढ़े तीन सौ', 350], ['तीन सौ', 300]];
+export const DEV_NAME: Record<string, string> = { Ramesh: 'रमेश', Sunita: 'सुनीता', Anil: 'अनिल', Pappu: 'पप्पू', Priya: 'प्रिया', Meena: 'मीना', Anjali: 'अंजलि', Neha: 'नेहा', Rohan: 'रोहन', Amit: 'अमित', Farah: 'फराह', Kavita: 'कविता' };
+export const DEV_AMTS: [string, number][] = [['500', 500], ['₹300', 300], ['200 रुपये', 200], ['पांच सौ', 500], ['डेढ़ सौ', 150], ['ढाई सौ', 250], ['एक हजार', 1000], ['1200', 1200], ['दो सौ रुपए', 200], ['₹80', 80], ['साढ़े तीन सौ', 350], ['तीन सौ', 300]];
 const DEV_CREDIT = ['{n} के {a} लिखो', '{n} का {a} उधार', '{n} {a} उधार', '{n} के खाते में {a} डाल दो', '{n} {a} लिख दो', '{n} का {a} बाकी', 'अरे {n} के {a} लिख देना', '{n} ने {a} का सामान लिया', '{n} के नाम {a} लिखो', 'वो {n} का {a} उधार है', '{n} का {a} उधार लिख लो', '{n} {a} क्रेडिट'];
 const DEV_PAY = ['{n} ने {a} दिए', '{n} ने {a} दे दिए', '{n} से {a} मिले', '{n} का {a} आया', '{n} का {a} आया यूपीआई से', '{n} ने {a} जमा किए', '{n} ने {a} कैश दिए', '{n} ने {a} गूगल पे किए', '{n} के {a} आ गए', '{n} ने {a} लौटा दिए', '{n} {a} दे गई', '{n} का पेमेंट {a}', '{n} ने {a} फोनपे से भेजे', 'हां {n} से {a} मिल गए'];
 const DEV_TASK = ['कल {n} को फोन करना है', 'याद दिलाना गैस सिलेंडर मंगाना है', 'शाम को बैंक जाना है', 'परसों सप्लायर को पेमेंट करना है', 'कल सुबह 10 बजे बिजली का बिल भरना है', 'नोट करो नया शीशा लगवाना है'];
@@ -116,10 +117,10 @@ const EV_BOUGHT = ['10 kilo aata aaya', '5 packet chai patti kharidi', '2 bori c
 
 const MESSY_NONE = ['ek minute', 'ruko', 'haan haan', 'kuch nahi', 'chhodo', 'theek hai', 'acha thik hai', 'test test', 'hello hello'];
 
-export function corpus(): Case[] {
+export function corpus(shopOf: (t: TradeId) => ShopData = sample): Case[] {
   const out: Case[] = [];
   for (const t of TRADES) {
-    const s = sample(t.id);
+    const s = shopOf(t.id);
     const people = s.customers.filter((c) => !/^Ramesh/.test(c.name) || t.id !== 'kirana' && t.id !== 'dairy');
     const fill = (tpl: string, n: string, a: string) => tpl.replace('{n}', n).replace('{a}', a);
     let i = 0;
@@ -365,11 +366,11 @@ export function corpus(): Case[] {
 export interface Ran { c: Case; ok: boolean; why: string; turns: number; log: string[] }
 const DIDNT = /didn't get|samajh nahi/i;
 
-export function run(c: Case): Ran {
-  let s = sample(c.trade);
+export function run(c: Case, shop: ShopData = sample(c.trade), lang: Lang = 'hi'): Ran {
+  let s = shop;
   const before = s;
   const log: string[] = [];
-  let r = chat(s, c.say);
+  let r = chat(s, c.say, lang);
   let effects: Effect[] = r.out.flatMap((o) => o.effects);
   r.out.forEach((o) => log.push(`> ${o.said}\n  [${o.tone}] ${o.en}${o.chips.length ? ` {${o.chips.join(' / ')}}` : ''}`));
   const firstReply = r.out[r.out.length - 1];
@@ -385,7 +386,7 @@ export function run(c: Case): Ran {
     if (last.tone === 'ask' && who && last.chips.includes(who)) ans = `@${before.customers.find((x) => x.name === who)!.id}`; // taps the right name
     if (!ans) break;
     lines = [...lines, ans];
-    r = chat(before, lines);
+    r = chat(before, lines, lang);
     effects = r.out.flatMap((o) => o.effects);
     const o = r.out[r.out.length - 1];
     log.push(`> ${ans}\n  [${o.tone}] ${o.en}${o.chips.length ? ` {${o.chips.join(' / ')}}` : ''}`);
@@ -439,7 +440,7 @@ export function run(c: Case): Ran {
 if (process.argv[1]?.endsWith('voice-corpus.ts')) {
   const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1];
   const cases = corpus().filter((c) => (!arg('cat') || c.cat === arg('cat')) && (!arg('trade') || c.trade === arg('trade')));
-  const res = cases.map(run);
+  const res = cases.map((c) => run(c));
   const by = new Map<string, { n: number; ok: number; turns: number }>();
   for (const r of res) { const x = by.get(r.c.cat) ?? { n: 0, ok: 0, turns: 0 }; x.n++; x.ok += +r.ok; x.turns += r.turns; by.set(r.c.cat, x); }
   if (process.argv.includes('--fails')) {

@@ -7,14 +7,14 @@ import { Customer, LedgerEntry, OrderItem, Source, Subscription, Task, PaymentMo
 import { Ctx, interpret, interpretOne, Lang, Line, linesOf, Parsed, shopTokens } from './interpret';
 import { balanceOf, balances, largestEntry, newId, reversedIds } from './ledger';
 import { formatINR, findNumbers, paise } from './numbers';
-import { matchByName, matchCustomer, MatchResult, lookupProduct, normalizeName } from './match';
+import { GUESS_AT, matchByName, matchCustomer, MatchResult, lookupProduct, normalizeName } from './match';
 import { hasAddress, isFlatCode, parseAccount, tidyFlat } from './account';
 import { narrowByPlace, placeHits, placeText } from './place';
 import { historyOf, upiLink, validUpiId } from './khata';
 import { restockInsights } from './stock';
 import { collectionList, daySummary } from './collect';
 import { amountText, deliveredOn, deliveryGroups, dueOn, howOften, isActive, itemKey, withAmount as withQty, withDelivered, skippedOn, withStatus, billFor, monthKey, monthName } from './deliveries';
-import { hasIndic, titleCase, norm, Token, tokenize } from './text';
+import { hasIndic, titleCase, norm, Token, tokenize, toRoman } from './text';
 import { parseDateRange, parseWhen } from './when';
 import { detectLang } from './lang/front';
 import { bi, examples, msg, ORDER, Params, spoken } from './lang/messages';
@@ -641,7 +641,7 @@ function resolveCustomer(state: EngineState, d: Draft, ctx: EngineCtx): Result {
       return done({ ...state, phase: { k: 'pick_customer', d, options: c.options.map((o) => o.id) } }, pickCustomerReply(lang, c.options, c.mention));
     case 'guess':
       // money with a clear amount: the read-back already shows the full name and what was heard, so one yes is enough
-      if (MONEY.includes(d.p.type) && d.p.amount.value !== undefined && !d.p.unsure && soundsLike(c.mention, [c.item]).length) return advance(state, withCustomer(d, c.item), ctx); // a name, not a place
+      if ((d.p.type === 'get_balance' || (MONEY.includes(d.p.type) && d.p.amount.value !== undefined && !d.p.unsure)) && c.score > GUESS_AT && soundsLike(hasIndic(c.mention) ? toRoman(c.mention) : c.mention, [c.item]).length) return advance(state, withCustomer(d, c.item), ctx); // a name, not a place
       return done({ ...state, phase: { k: 'guess_customer', d, guessId: c.item.id } },
         reply(lang, 'ask', 'didYouMean', { name: [c.item.name, placeText(c.item)].filter(Boolean).join(', ') }, { chips: yesNo(lang) }));
     case 'unknown':

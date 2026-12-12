@@ -5,7 +5,7 @@ import { Lang } from '../core/lang/langs';
 import type { Job } from './model.worker';
 import { BUNDLED, CorruptDownload, downloadPack, PackId, packReady, packSize, removePack, storageAvailable } from './modelStore';
 import { native } from './native';
-import { certainty, decode, melFeatures, parseVocab, trimSilence } from './features';
+import { afterRunUp, certainty, decode, Heard, melFeatures, parseVocab, SAMPLE_RATE, trimSilence, withRunUp } from './features';
 
 export interface PackState { status: 'checking' | 'none' | 'downloading' | 'ready'; percent: number; error?: 'space' | 'failed' }
 const NONE: PackState = { status: 'none', percent: 0 };
@@ -157,22 +157,22 @@ export const warmUp = (lang: Lang) => {
 
 const SURE_ENOUGH = -0.2; // Hindi speech scores about -0.05 to -0.17 on the Hindi model; English speech about -0.4
 /** The app's own models: features and decoding here (as in the browser), the model itself natively. */
-async function transcribeInApp(pcm: Float32Array, lang: Lang): Promise<string> {
-  const { data, frames, valid } = melFeatures(trimSilence(pcm));
-  if (valid < 20) return '';
+async function transcribeInApp(sound: Float32Array, lang: Lang): Promise<Heard[]> {
+  if (sound.length < SAMPLE_RATE / 5) return [];
+  const { pcm, cut } = withRunUp(sound);
+  const { data, frames, valid } = melFeatures(pcm);
   const features = toBase64(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
-  let text = '', sure = -Infinity;
+  const out: Heard[] = [];
   // the chosen language first; the other only when the first is unsure (Hindi alone handles Hinglish)
   for (const l of earsFor(lang).filter(insideApp)) {
-    if (sure > SURE_ENOUGH) break;
+    if (out.some((x) => x.sure > SURE_ENOUGH)) break;
     const r = await native!.asrRun({ lang: l, features, frames, valid });
     const bytes = Uint8Array.from(atob(r.scores), (c) => c.charCodeAt(0));
-    const scores = new Float32Array(bytes.buffer, 0, r.time * r.size);
+    const scores = afterRunUp(new Float32Array(bytes.buffer, 0, r.time * r.size), r.size, cut);
     const vocab = parseVocab(await VOCABS[`./vocab/${l}.txt`]());
-    const c = certainty(scores, r.size, vocab);
-    if (c > sure) { sure = c; text = decode(scores, r.size, vocab); }
+    out.push({ text: decode(scores, r.size, vocab), sure: certainty(scores, r.size, vocab) });
   }
-  return text;
+  return out.filter((x) => x.text).sort((x, y) => y.sure - x.sure);
 }
 function toBase64(b: Uint8Array): string {
   let s = '';
@@ -180,10 +180,12 @@ function toBase64(b: Uint8Array): string {
   return btoa(s);
 }
 
-export async function transcribe(pcm: Float32Array, lang: Lang): Promise<string> {
-  if (insideApp(lang)) return transcribeInApp(pcm, lang);
+/** What each model heard, the surest first. */
+export async function transcribe(pcm: Float32Array, lang: Lang): Promise<Heard[]> {
+  const sound = trimSilence(pcm);
+  if (insideApp(lang)) return transcribeInApp(sound, lang);
   await loadEars(lang);
-  return (await ears.use({ do: 'hear', pcm: trimSilence(pcm) })) as string;
+  return (await ears.use({ do: 'hear', pcm: sound })) as Heard[];
 }
 
 const loadMouth = () => mouth.load('voice', async () => ({ do: 'loadVoice' })).catch((e) => lost('voice', e));

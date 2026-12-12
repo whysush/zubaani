@@ -460,7 +460,7 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
   // "Ramesh ki is hafte ki entries", "Ramesh ne pichle mahine kitna liya": a question, never an entry
   const khataType = force || deliveryType ? null : khataQuestion(nt, tokens, hasCustomer, money.length > 0, now);
   // "Raju se 20 packet doodh liye 600 mein", "stock aaya 10 kg cheeni": stock bought, never a customer's khata
-  const stockType = force || deliveryType || khataType ? null : stockSentence(nt, tokens, used, ctx, hasCustomer, isAhead(text, lang));
+  const stockType = force || deliveryType || khataType ? null : stockSentence(nt, tokens, used, ctx, hasCustomer, isAhead(text, lang), productSpans.length > 0 || !!unit);
   // "what do I have to deliver today" also counts the deliveries on the to-do list
   const special = force || deliveryType || khataType || stockType ? null : specialTodo(text, nt, tokens, ctx, lang, open, named, money.length > 0); // "do" in "what do I have" is not the Hindi two
   if (special) return { customer: { status: 'none' }, amount: {}, when: later ?? undefined, heard: text, ...special };
@@ -585,7 +585,9 @@ export function interpretOne(text: string, ctx: Ctx, lang: Lang = 'hi', force?: 
     const last = left[left.length - 1];
     const ends = !!last && last.i > Math.max(...money.map((m) => m.start)) && tokens.slice(last.i + 1).every((t) => STOP.has(t.n));
     const account = / (khata|khate|acount) /.test(nt);
-    parsed.unsure = (!!last && !item && (looksLikeOrder(last.raw) || (ends && account))) || / from /.test(nt) || undefined;
+    // in another language a verb we do not know may well be "paid": the last word, after the amount, when nothing says credit
+    const foreign = lang !== 'hi' && lang !== 'en' && ends && hasIndic(last.src) && !has(nt, RX.credit);
+    parsed.unsure = (!!last && !item && (looksLikeOrder(last.raw) || (ends && account) || foreign)) || / from /.test(nt) || undefined;
     if (parsed.unsure && last && !item) parsed.itemText = showAll(left.slice(0, ends || looksLikeOrder(last.raw) ? -1 : undefined)) || undefined;
   }
   if (type === 'get_balance') parsed.view = has(nt, RX.view);
@@ -634,7 +636,7 @@ const DAY_SUM = / (?:aj|kal|today|yesterday|todays|din|din bhar|pure din) (?:ka|
 const COLLECT = / (?:vasuli|vasooli|vasoli|wasuli|recovery) (?:list|dikhao|batao|karni|karna|kiski|kis)|^ (?:vasuli|vasooli|wasuli) $| kis(?:se|e|ka|ke|ki) kitna (?:lena|lene|baki|baaki|udhar|udhaar)| (?:sabka|sab ka) (?:baki|baaki|udhar|udhaar)| sabse (?:zyada|jyada|purana) (?:udhar|udhaar|baki|baaki)| who owes (?:me|the most|money|us)| (?:udhar|udhaar|baki|baaki) (?:list|wale|walo ki list)/;
 const RESTOCK = / (?:restock|reorder|kya mangana|kya mangwana|kya mangwana hai|kya lana|kya khatam|stock kab|kab mangana|what to order|what should i order|what to buy|stock suggestion|stock suggestions) /;
 /** Stock bought (from a supplier, or "stock aaya"), or a question about what to restock. */
-function stockSentence(nt: string, tokens: Token[], used: Set<number>, ctx: Ctx, hasCustomer: boolean, ahead: boolean): { type: IntentType; supplier?: Supplier; idx: number[] } | null {
+function stockSentence(nt: string, tokens: Token[], used: Set<number>, ctx: Ctx, hasCustomer: boolean, ahead: boolean, goods: boolean): { type: IntentType; supplier?: Supplier; idx: number[] } | null {
   if (RESTOCK.test(nt) && !hasCustomer) return { type: 'list_restock', idx: [] };
   if (!hasCustomer && DAY_SUM.test(nt) && !has(nt, RX.reminder)) return { type: 'day_summary', idx: [] };
   if (!hasCustomer && COLLECT.test(nt) && !has(nt, RX.reminder) && !isExplicitTodo(nt)) return { type: 'list_collect', idx: [] };
@@ -647,6 +649,8 @@ function stockSentence(nt: string, tokens: Token[], used: Set<number>, ctx: Ctx,
   // a customer named in the sentence makes it about their khata, unless it says "stock" or "maal"
   if (!supplier && !STOCK.test(nt)) return null;
   if (hasCustomer && !supplier && !STOCK.test(nt)) return null;
+  // a customer and a supplier are both called Raju: "got 400 from Raju" names no goods, so it is the customer's money
+  if (hasCustomer && !STOCK.test(nt) && (/ ne /.test(nt) || (!goods && !/ saman /.test(nt)))) return null;
   const words = tokens.flatMap((t, i) => (/^(?:stock|maal|mal|purchase|purchased|bought|liye|liya|li|kharida|kharide|kharidi|mangaya|mangwaya|aaya|aya|aaye|aye|aayi|ayi|aai|ai|got|received|mein|me|ka|ke|ki|se|from|for|wale|wala)$/.test(t.n) ? [i] : []));
   return { type: 'add_purchase', supplier, idx: [...idx, ...words] };
 }
@@ -760,6 +764,8 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   if (asksForList(nt) && !(hasCustomer && has(nt, RX.balance))) return 'list_tasks';
   if (!hasMoney || !s.numbersLeft) { const c = s.change(); if (c && !reminder) return c; }
   if (isExplicitTodo(nt) && !(entry && hasMoney && hasCustomer) && s.content) return 'add_reminder';
+  // "mujhe kal Ramesh ko paise ke liye phone karna hai": the call is what must be remembered
+  if (!hasMoney && / (?:fon|fone|phone|call|cal|mesage|message|bat) (?:karna|karni|karne) /.test(nt)) return 'add_reminder';
   // "parso supplier ko payment karna hai", "bijli ka bill bharna hai": a payment still to make is a to-do
   if (/ (?:payment|pement|bill|emi|rent|kiraya|fees) (?:karna|karni|karne|dena|deni|dene|bharna|bharni|jama karna) /.test(nt) && !/ (?:ne|se) /.test(nt)) return 'add_reminder';
 
@@ -775,6 +781,8 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   if (has(nt, RX.undo) || (s.off && !s.content)) return 'undo_last';
   if (has(nt, RX.pause) && (s.hasRange || / (dud|milk|dudh) /.test(nt))) return 'pause_subscription';
   if (has(nt, RX.share) || (/ hisab /.test(nt) && has(nt, RX.delivery) && !hasProduct)) return 'share_statement';
+  // "Ramesh ke ghar saaman bhejna hai shaam ko": no item to bill, so it is something to remember
+  if (has(nt, RX.delivery) && !hasMoney && !hasProduct && s.dated && / (?:saman|parcel|parsal) /.test(nt)) return 'add_reminder';
   if (has(nt, RX.delivery) && (hasCustomer || / ghar /.test(nt)) && (hasProduct || (!hasMoney && !reminder && !has(nt, RX.order)))) return 'add_delivery';
   // "Pappu ka khata kholo" shows his account
   if (hasCustomer && !hasMoney && / (?:khata|khate|acount) /.test(nt) && / (?:kholo|khol|kholdo|kholna|open) /.test(nt) && !s.dated && !reminder) return 'get_balance';
@@ -826,6 +834,8 @@ function detectIntent(nt: string, s: Signs): IntentType | null {
   // without "ne" or "se"; "ko" ("Kavita ko 500 diye") is the shop giving, and stays a credit.
   if ((hasCustomer || s.guessed) && hasMoney && !s.ahead && !has(nt, RX.credit) && !/ (?:ko|to) /.test(nt) && !shopGave(s.tokens, nt) && !didNotHappen(s.tokens) &&
     (/ (?:aaya|aya|aaye|aye|aayi|ayi|agaye|aagaye|aagaya|aagayi|diye|diya|die|dia|diyi|mila|mili|cleared|settled|clear) /.test(nt) || / (?:a|aa|mil) ga(?:ye|ya|yi|i) /.test(nt) || / (?:de|deke|dekar) (?:ke |kar )?ga(?:ye|ya|yi|i) /.test(nt)) && !has(nt, RX.balance)) return 'record_payment';
+  // "Ramesh ke 500 baaki hain" says how much: something to write, not a question
+  if (hasMoney && hasCustomer && !s.ahead && / baki /.test(nt) && !/ (?:kitn[aei]|kya|how|dikhao|batao|show|total|kul) /.test(nt)) return 'add_credit';
   if (has(nt, RX.balance) && !has(nt, RX.payment) && !gavePayment) return 'get_balance';
   if (has(nt, RX.payment) || gavePayment) return 'record_payment';
   if (has(nt, RX.credit)) return 'add_credit';

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { EngineState, initialEngine, Input, Page, Reply } from './core/engine';
 import { saathiStep } from './core/work';
 import { prepare } from './core/prepare';
+import { mostSensible, tidied } from './core/sense';
 import { msg, spoken } from './core/lang/messages';
 import { compilePack } from './core/lang/front';
 import { PackLang, PACKS } from './core/lang/packs';
@@ -74,7 +75,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     // Hindi letters → Hinglish, everywhere: the card, the saved notes and to-dos, the "heard" line
     const names = [...d.customers, ...d.suppliers];
     const input: Input = input0.kind === 'text' && d.settings.script !== 'devanagari'
-      ? { ...input0, text: prepare(input0.text, names), alternatives: input0.alternatives?.map((a) => prepare(a, names)) }
+      ? { ...input0, text: prepare(input0.text, names, d.settings.lang), alternatives: input0.alternatives?.map((a) => prepare(a, names, d.settings.lang)) }
       : input0;
     const ctx = { ...d, locked: optsRef.current.locked, lockedBalance: d.settings.lockedBalance, preferred: d.settings.lang };
     if (engineRef.current.phase.k === 'idle' && !engineRef.current.work) engineRef.current = { ...engineRef.current, lang: d.settings.lang };
@@ -160,6 +161,16 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     else if (o.kind === 'none') setListenWindowUntil(0);
     else if (o.kind === 'text') {
       let text = o.text;
+      let others = o.alternatives;
+      // several guesses, from our own two models or from the browser: believe the one that makes sense in this shop
+      const d0 = store.get();
+      const here = { ...d0, locked: optsRef.current.locked, lockedBalance: d0.settings.lockedBalance, preferred: d0.settings.lang };
+      const guesses = o.heard ? o.heard.map((g) => tidied(g, here)) : (others.length ? [text, ...others].map((x, i) => ({ text: x, sure: -0.08 * i })) : []);
+      if (guesses.length) {
+        text = mostSensible(guesses, here, engineRef.current)[0].text;
+        if (!o.heard) others = guesses.map((x) => x.text).filter((x) => x !== text);
+      }
+      const chosen = text;
       // Wispr Flow API (if the server has a key) — better Hinglish + uses the shop's own words
       if (o.blob && wisprAvailable()) {
         const d = store.get();
@@ -169,7 +180,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
         setHeardBy(w ? 'cloud' : o.by);
       } else setHeardBy(o.by);
       if (!text) { run({ kind: 'audio_error', error: 'empty' }, 'mic'); return; }
-      run({ kind: 'text', text, source: optsRef.current.surface, alternatives: text === o.text ? o.alternatives : undefined, via: 'mic' }, 'mic');
+      run({ kind: 'text', text, source: optsRef.current.surface, alternatives: text === chosen ? others : undefined, via: 'mic' }, 'mic');
     } else if (o.kind === 'offline') queueOffline({ blob: o.blob });
     else if (o.kind === 'retry') {
       const l = store.get().settings.lang;

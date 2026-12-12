@@ -4,6 +4,7 @@
 // "Priya ka appointment parso shift karo", "kitne customers hain", "Priya ka address kya hai",
 // "add a to-do call plumber", "add rice to shopping list", "din ka haal batao".
 // Commands with a missing part ask for it, and the answer is read with the start in front.
+import { markNames } from './phrases';
 import { Booking, Customer, Job, Source } from './types';
 import { EngineState, Result, step } from './engine';
 import type { WorkCtx, WorkPending } from './work';
@@ -37,7 +38,7 @@ function look(text: string, ctx: WorkCtx): Seen {
 
 /** Run a rewritten sentence through the engines (orders and bookings first). */
 function rewrite(state: EngineState, text: string, ctx: WorkCtx, source: Source): Result {
-  const input = { kind: 'text' as const, text, source, via: 'mic' as const };
+  const input = { kind: 'text' as const, text: markNames(text, ctx.customers), source, via: 'mic' as const };
   return workStep({ ...state, work: undefined }, input, ctx) ?? step({ ...state, work: undefined }, input, ctx);
 }
 /** Ask for the missing part; the answer comes back with `prefix` in front. */

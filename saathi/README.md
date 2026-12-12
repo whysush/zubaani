@@ -1,8 +1,8 @@
 # Zubaani Saathi
 
-**One voice assistant for any small business.** Say it in your language. Saathi files it in the right place and reads it back before saving.
+**A voice assistant for every small business, because the app adapts itself to the business you run.** Say it in your language. Zubaani files it in the right place and reads it back before saving.
 
-Live: https://whysush.github.io/zubaani/saathi/ · The original kirana app: https://whysush.github.io/zubaani/
+Live: https://whysush.github.io/zubaani/
 
 ## The problem
 
@@ -114,10 +114,11 @@ npm run build:saathi        # saathi/dist
 
 ## Tests
 
-`npm run test:saathi`: 945 tests, all passing on 10 December 2026. They include:
+`npm run test:saathi`: 953 tests, all passing on 12 December 2026. They include:
 
 - Zubaani's original 916 tests, run against Saathi's copy of the engine.
 - New tests for orders, bookings, plans and bills: `tests/work.test.ts`.
+- Tests for misheard words and Indian English: `tests/hearing.test.ts`.
 - One test that sends **every example sentence of every trade** to its sample book, checks it is understood, and checks that a yes saves it.
 
 ## Limits, honestly

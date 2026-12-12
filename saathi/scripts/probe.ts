@@ -6,16 +6,17 @@ import { demoShop } from '../src/core/demo';
 import { seedData } from '../src/core/seed';
 import { ShopData } from '../src/core/types';
 import { TradeId } from '../src/core/trades';
+import { Lang } from '../src/core/lang/langs';
 import { prepare } from '../src/core/prepare';
 
 export const NOW = new Date(2026, 11, 10, 11, 0);
 export function sample(trade: TradeId): ShopData { return demoShop(trade, { ...seedData().settings, lang: 'hi' }, NOW.getTime()); }
-export function chat(s: ShopData, lines: string[]) {
-  let state: EngineState = initialEngine('hi');
+export function chat(s: ShopData, lines: string[], lang: Lang = 'hi') {
+  let state: EngineState = initialEngine(lang);
   const out: { said: string; en: string; tone?: string; chips: string[]; effects: Effect[]; share?: string; page?: string }[] = [];
   for (const l of lines) {
-    const ctx: WorkCtx = { ...s, locked: false, lockedBalance: false, preferred: 'hi', now: NOW };
-    const text = process.env.RAW ? l : prepare(l, [...s.customers, ...s.suppliers]);
+    const ctx: WorkCtx = { ...s, locked: false, lockedBalance: false, preferred: lang, now: NOW };
+    const text = process.env.RAW ? l : prepare(l, [...s.customers, ...s.suppliers], lang);
     const r = saathiStep(state, { kind: 'text', text, source: 'console', via: 'mic' }, ctx);
     for (const e of r.effects) s = applyOne(s, e);
     state = r.state;

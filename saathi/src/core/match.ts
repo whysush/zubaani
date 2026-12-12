@@ -1,6 +1,7 @@
 // Accent- and script-tolerant matching of customers, suppliers and products.
 import { Customer, LearnedWord, Product, Supplier } from './types';
-import { hasUrdu, norm, similarity, tokenize } from './text';
+import { apart, sounds } from './indianEnglish';
+import { hasUrdu, norm, similarity, tokenize, toRoman } from './text';
 
 const HONORIFICS = new Set(['ji', 'jee', 'wale', 'wala', 'wali', 'waale', 'waala', 'vale', 'vala',
   'bhai', 'bhaiya', 'bhaiyya', 'didi', 'aunty', 'auntie', 'uncle', 'sahab', 'saab', 'madam', 'bhabhi',
@@ -39,19 +40,20 @@ export const phonetic = (w: string) =>
 export type Fold = 'ta' | 'bn' | 'no' | 'ur';
 const FOLDS: Record<Fold, (w: string) => string> = {
   ta: (w) => phonetic(w.replace(/zh/g, 'l')).replace(/[cj]/g, 's').replace(/[gh]/g, 'k').replace(/d/g, 't').replace(/[bf]/g, 'p').replace(/([a-z])\1+/g, '$1'),
-  bn: (w) => phonetic(w).replace(/v/g, 'b'),
+  bn: (w) => phonetic(w).replace(/v/g, 'b').replace(/([aeiou][^aeiou])a(?=[^aeiou][aeiou])/g, '$1'),
   no: (w) => phonetic(w).replace(/([aeiou][^aeiou])a(?=[^aeiou][aeiou])/g, '$1'),
-  ur: (w) => phonetic(w).replace(/[aeiouyvh]/g, '').replace(/q/g, 'k'),
+  // a first "v" or "y" is a consonant (Vikas, Yusuf); inside a word the same letters are vowels
+  ur: (w) => { const p = phonetic(w); return (/^[vy]/.test(p) ? p[0] : '') + p.slice(/^[vy]/.test(p) ? 1 : 0).replace(/[aeiouyvh]/g, '').replace(/q/g, 'k'); },
 };
 export function foldFor(s: string): Fold | null {
   if (/[\u0b80-\u0bff]/.test(s)) return 'ta';
   if (/[\u0980-\u09ff\u0b00-\u0b7f]/.test(s)) return 'bn';
   if (/[\u0600-\u06ff]/.test(s)) return 'ur';
-  if (/[\u0900-\u0963\u0a00-\u0aff]/.test(s)) return 'no';
+  if (/[\u0900-\u0963\u0a00-\u0aff\u0c00-\u0d7f]/.test(s)) return 'no'; // the south writes the "a" that Hindi drops: ಬಲವಿಂದರ್ = Balwinder
   return null;
 }
 // In Urdu two equal letters in a row have an unwritten vowel between them (پپو = P-pp-u), so they stay two.
-const urduSkeleton = (w: string) => FOLDS.ur(w.replace(/([a-z])(?=\1)/g, '$1a'));
+const urduSkeleton = (w: string) => FOLDS.ur(w.replace(/^o/, 'v').replace(/^i(?=[aeiou])/, 'y').replace(/([a-z])(?=\1)/g, '$1a'));
 const foldName = (name: string, f: Fold) => words(name).map(f === 'ur' && hasUrdu(name) ? urduSkeleton : FOLDS[f]).join(' ').trim();
 
 /** One word (in any script) reduced the way script `f` would write it. */
@@ -73,7 +75,7 @@ interface Index { std: Entry[]; folds: Partial<Record<Fold, Entry[]>>; scripts: 
 // The index is built once per customer list (lists are never changed in place).
 const indexes = new WeakMap<readonly Named[], Index>();
 
-function buildEntries(items: readonly Named[], keyOf: (s: string) => string): Entry[] {
+function buildEntries(items: readonly Named[], keyOf: (s: string) => string, min = 3): Entry[] {
   const out: Entry[] = [];
   items.forEach((c, item) => {
     const seen = new Set<string>();
@@ -83,7 +85,7 @@ function buildEntries(items: readonly Named[], keyOf: (s: string) => string): En
       if (!key) continue;
       if (!seen.has(key)) { seen.add(key); out.push({ key, item, part: false, script }); }
       // a one-word mention may be just the first or last name
-      if (key.includes(' ')) for (const p of key.split(' ')) if (p.length >= 3 && !seen.has(p)) { seen.add(p); out.push({ key: p, item, part: true, script }); }
+      if (key.includes(' ')) for (const p of key.split(' ')) if (p.length >= min && !seen.has(p)) { seen.add(p); out.push({ key: p, item, part: true, script }); }
     }
   });
   return out;
@@ -119,7 +121,7 @@ function rank(mention: string, items: readonly Named[]): { item: number; score: 
   scan(ix.std, normalizeName(mention), 1);
   const own = foldFor(mention);
   for (const f of new Set<Fold>([...(own ? [own] : []), ...ix.scripts])) {
-    const entries = (ix.folds[f] ??= buildEntries(items, (s) => foldName(s, f)));
+    const entries = (ix.folds[f] ??= buildEntries(items, (s) => foldName(s, f), f === 'ur' ? 2 : 3));
     const key = foldName(mention, f);
     const only = f === own ? undefined : f;
     if (f !== 'ur') { scan(entries, key, 0.97, only); continue; }
@@ -144,11 +146,23 @@ export const bestScore = (mention: string, items: readonly Named[]): number => r
 export function matchByName<T extends Named>(mention: string, items: T[]): MatchResult<T> {
   const scored = rank(mention, items);
   const top = scored[0];
-  if (!top) return { status: 'unknown', mention, score: 0 };
+  if (!top) { const near = nearest(mention, items); return near ? { status: 'guess', item: near, score: GUESS_AT, mention } : { status: 'unknown', mention, score: 0 }; }
   const sure = top.score >= RESOLVE_AT;
   const tied = scored.filter((s) => top.score - s.score < 0.05 && (!sure || s.score >= RESOLVE_AT));
   if (tied.length > 1) return { status: 'ambiguous', options: tied.slice(0, 6).map((s) => items[s.item]), score: top.score, mention };
   return { status: sure ? 'resolved' : 'guess', item: items[top.item], score: top.score, mention };
+}
+
+/** A name heard badly ("Phennki" for Pinky): the one person it can be, if every other name is clearly further away. Always asked about. */
+function nearest<T extends Named>(mention: string, items: T[]): T | undefined {
+  const said = sounds(toRoman(words(mention)[0] ?? ''));
+  if (said.length < 4 || /\d/.test(mention)) return undefined;
+  let a = 9, b = 9, item: T | undefined;
+  for (const x of items) {
+    const d = Math.min(...[x.name, ...x.aliases].map((n) => apart(said, sounds(toRoman(n.split(' ')[0])))));
+    if (d < a) { b = a; a = d; item = x; } else if (d < b) b = d;
+  }
+  return a <= 0.15 * said.length && b - a >= 0.4 ? item : undefined;
 }
 
 /** Flat numbers must match exactly. */
