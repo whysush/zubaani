@@ -68,7 +68,7 @@ speech or typing ─► text ─► tiffinTalk.ts / intake.ts ─► card (befor
 | `src/core/demoTiffin.ts` | The sample business, dated from today |
 | `src/ui/Tiffin.tsx`, `src/ui/Intake.tsx` | The orders, plans, dues and earnings screens; the new-customer form |
 
-No AI service or API key is needed: sentences are understood by rules on the device. Speech is heard by Google's recogniser in the browser while online. With a Gemini key (built into the live site; otherwise Settings → Online understanding), Google's Gemini is the fallback, and the offline models come last; Settings → Voice typing can put Gemini first ("Smart" instead of "Standard"). Gemini also sorts typed sentences. What it hears or sorts, and the customers' names and plans, go to Google. The app's own rules still make the card, and nothing is saved without a yes. The book itself stays in the browser, with no account and no server. It works offline after the first visit and the voice download.
+No AI service or API key is needed: sentences are understood by rules on the device. Speech is heard by Google's recogniser in the browser while online. With a Gemini key (your own copy only, Settings → Online understanding; the public website does not use Gemini), Google's Gemini is the fallback, and the offline models come last; Settings → Voice typing can put Gemini first ("Smart" instead of "Standard"). Gemini also sorts typed sentences. What it hears or sorts, and the customers' names and plans, go to Google. The app's own rules still make the card, and nothing is saved without a yes. The book itself stays in the browser, with no account and no server. It works offline after the first visit and the voice download.
 
 ## Run it
 

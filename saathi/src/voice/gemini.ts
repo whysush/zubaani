@@ -1,5 +1,5 @@
 // Optional online hearing and understanding with Google's Gemini, straight from the page: there is no server.
-// The live site is built with the owner's key (VITE_GEMINI_KEY; never in the source). Another key can be added in Settings,
+// The public website is built without any of this (VITE_NO_GEMINI). On localhost the key comes from .env (VITE_GEMINI_KEY; never in the source). Another key can be added in Settings,
 // or once by opening the app with #gemini=KEY, and stays in this browser. Without a key, without
 // internet, or when Gemini is slow, the voice on the device is used as before.
 import { useSyncExternalStore } from 'react';
@@ -13,6 +13,8 @@ const TIMEOUT = 6000, REST = 10000;
 /** The key the site was built with, for everyone who opens it. */
 const SHARED: string = import.meta.env?.VITE_GEMINI_KEY ?? '', OFF = 'off';
 export const hasSharedKey = !!SHARED;
+/** False on the public website: no Gemini, and no settings for it. */
+export const geminiOffered = !import.meta.env?.VITE_NO_GEMINI;
 const watchers = new Set<() => void>();
 let key = '', downUntil = 0;
 export type GeminiState = 'off' | 'on' | 'refused';
@@ -24,7 +26,7 @@ export function setGeminiKey(k: string) {
   try { if (clean) localStorage.setItem(KEY, clean); else if (SHARED) localStorage.setItem(KEY, OFF); else localStorage.removeItem(KEY); } catch { /* this visit only */ }
   downUntil = 0; put(clean, clean ? 'on' : 'off');
 }
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && geminiOffered) {
   const m = /[#&]gemini=([^&]+)/.exec(location.hash);
   if (m) { setGeminiKey(decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); } // out of the address bar at once
   else {

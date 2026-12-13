@@ -31,7 +31,7 @@ import { CustomerPlans } from './Tiffin';
 import { DietFields } from './Intake';
 import { fastOff, onDays } from '../core/diet';
 import { IntakeDraft } from '../core/intake';
-import { hasSharedKey, setGeminiKey, turnOnShared, useGemini } from '../voice/gemini';
+import { geminiOffered, hasSharedKey, setGeminiKey, turnOnShared, useGemini } from '../voice/gemini';
 import { openWhatsApp, statementText } from '../statement';
 
 const when = (ts?: number) => ts ? new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -466,7 +466,7 @@ export function SettingsTab() {
         {native && <Toggle on={!!shop.settings.bubble} title={t('bubble')} onClick={async () => put({ bubble: (await native!.setBubble({ on: !shop.settings.bubble })).on })} />}
       </Group>
       <Group title="Voice, payments and PIN">
-        {([['Online understanding (Gemini)', gemini === 'on' ? 'On: voice and sentences go to Google' : gemini === 'refused' ? 'Google refused the key' : hasSharedKey ? 'Off' : 'Off: add a key to turn it on', <GeminiSettings key="g" />], ['Voice typing', 'Standard, Smart or offline', <VoiceSettings key="v" />], ['UPI and shop name', shop.settings.upiId || 'Add your UPI ID for payment links', <ShopSettings key="s" />], ['PIN lock', 'For backups, exports and erasing data', <LockCard key="l" />]] as const).map(([title, sub, body]) => (
+        {([...(geminiOffered ? [['Online understanding (Gemini)', gemini === 'on' ? 'On: voice and sentences go to Google' : gemini === 'refused' ? 'Google refused the key' : hasSharedKey ? 'Off' : 'Off: add a key to turn it on', <GeminiSettings key="g" />] as const] : []), ['Voice typing', geminiOffered ? 'Standard, Smart or offline' : 'Download once, then it works offline', <VoiceSettings key="v" />], ['UPI and shop name', shop.settings.upiId || 'Add your UPI ID for payment links', <ShopSettings key="s" />], ['PIN lock', 'For backups, exports and erasing data', <LockCard key="l" />]] as const).map(([title, sub, body]) => (
           <details key={title}>
             <summary className="flex min-h-[60px] cursor-pointer list-none items-center gap-3 py-2.5">
               <span className="min-w-0 flex-1"><span className="block text-[17px]">{title}</span><span className="block truncate text-[14px] text-muted">{sub}</span></span>

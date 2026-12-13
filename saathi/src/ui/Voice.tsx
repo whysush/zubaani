@@ -4,7 +4,7 @@ import { useAssistantCtx } from '../useAssistant';
 import { T, useT } from '../useT';
 import { builtInSupported, cancelDownload, download, downloadEars, earsFor, partner, PackState, removeDownload, usePack } from '../voice/builtin';
 import { packMB, PackId } from '../voice/modelStore';
-import { useGemini } from '../voice/gemini';
+import { geminiOffered, useGemini } from '../voice/gemini';
 import { browserSpeech } from '../voice/mic';
 import { speak } from '../voice/speak';
 import { Lang } from '../core/lang/langs';
@@ -107,7 +107,7 @@ export function VoiceSettings() {
   const { lang } = useT();
   return (
     <div className="border-t border-line [&>li]:border-b [&>li]:border-line [&>li]:!px-0">
-      <EngineChoice />
+      {geminiOffered && <EngineChoice />}
       {builtInSupported() && earsFor(lang).map((l) => <PackRow key={l} id={l} title={<><T k="voiceTitle" />: {langInfo(l).name}</>} help={<T k="voiceHelp" below />} />)}
       {builtInSupported() && (lang === 'hi' || lang === 'en') && <PackRow id="voice" title={<T k="naturalVoice" />} help={<T k="naturalHelp" below />} />}
       <div className="p-4 text-sm">

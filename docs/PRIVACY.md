@@ -20,7 +20,7 @@ cannot see it. Clearing the browser's data deletes the book, so the app asks for
   written to storage and never sent anywhere.
 - **The browser's own recognition** (Chrome, Edge, Safari), used first while online: the browser may send the sound to
   its maker, under the browser's own policy.
-- **Google Gemini**, on the public website or with a key: used when the browser cannot hear, or first if "Smart" is chosen
+- **Google Gemini**, only in your own copy with a key, never on the public website: used when the browser cannot hear, or first if "Smart" is chosen
   in Settings → Voice typing. The sound, and the customers' names and plans, go to Google. Typed sentences are sorted
   the same way. Phone numbers, addresses and dues are not sent. Turn it off in Settings → Online understanding.
 - **Wispr Flow API**: only on a self-hosted server with `WISPR_API_KEY` set; the sound and the shop's names are sent to
