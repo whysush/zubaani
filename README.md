@@ -1,10 +1,14 @@
-# Zubaani (ज़ुबानी): a voice assistant for every small business
+# Zubaani (ज़ुबानी): a voice assistant for tiffin businesses
 
-Zubaani is for every small business, because the app adapts itself to the business you run. Small businesses have always
-run on *zubaani hisaab*: accounts kept by word of mouth. Zubaani keeps that habit and turns it into a reliable record.
-The owner says one sentence, checks it on the screen, says "haan", and it is saved.
+Say what changed, in Hindi, Hinglish or English. Zubaani shows what it will change, and after a "haan" the plan, the
+kitchen count, the orders and the dues all follow.
 
-**Live app:** https://whysush.github.io/zubaani/ · **Version 2.0.0** (finale build)
+**Live app:** https://whysush.github.io/zubaani/ · **Its code and guide:** [`saathi/`](saathi/README.md)
+
+> "Neha kal se paanch din bahar hai, tiffin pause kar do"
+> → **Pause Neha's lunch for 5 days? Lunch to cook tomorrow: 5 → 4. Not charged: ₹500** → *"haan"* → **Saved**
+
+**The rest of this page describes the earlier khata app** for shops, in `src/`. The tiffin app is built on its engine.
 
 **Docs:** [Audit against the backlog](docs/AUDIT.md) · [Architecture](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) ·
 [Evaluation](docs/EVALUATION.md) · [Field test plan](docs/FIELD_TEST.md)

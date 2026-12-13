@@ -13,6 +13,8 @@ import { stopSpeaking } from '../voice/speak';
 import { placeText } from '../core/place';
 import { formatINR } from '../core/numbers';
 import { Field, Icon } from './kit';
+import { IntakeForm } from './Intake';
+import { mealOf, onWayText } from '../core/tiffin';
 import { useHeard } from '../useHeard';
 
 /**
@@ -163,7 +165,7 @@ export function ListeningScreen() {
   const a = useAssistantCtx();
   const { listening, opening, level, interim } = a.mic;
   const heard = useHeard();
-  if (!listening && !opening) return null;
+  if ((!listening && !opening) || a.reply?.form) return null; // the new-customer form shows the words in its own box
   const words = interim ? heard(interim) : '';
   const cut = words.lastIndexOf(' ');
   return (
@@ -230,6 +232,11 @@ export function AssistantCard({ source }: { source: Source }) {
   const context = tone === 'confirm' ? 'Is this right?' : tone === 'error' ? 'Sorry, I missed that' : '';
 
   const choose = (c: Chip) => {
+    if (c.value.startsWith('#wa:meal:')) {
+      const shop = store.get(), s = shop.subscriptions.find((x) => x.id === c.value.slice(9)), cu = shop.customers.find((x) => x.id === s?.customerId);
+      if (s && cu) openWhatsApp(onWayText(cu.name.split(' ')[0], mealOf(s), shop.settings.lang !== 'en', shop.profile?.name), cu.phone);
+      return; // the others may still want telling
+    }
     if (c.value.startsWith('#wa:')) {
       const shop = store.get(), j = (shop.jobs ?? []).find((x) => x.id === c.value.slice(4));
       const cu = shop.customers.find((x) => x.id === j?.customerId);
@@ -256,6 +263,17 @@ export function AssistantCard({ source }: { source: Source }) {
         {r.text !== r.en && <div lang={langInfo(r.lang).bcp47} dir={langInfo(r.lang).rtl ? 'rtl' : 'ltr'} className="mt-2 text-[15px] leading-snug text-muted">{r.text}</div>}
       </div>
       {r.hint && tone === 'confirm' && <div data-testid="card-hint" className="mt-2 text-[15px] text-muted">{r.hint}</div>}
+      {r.form && <IntakeForm key={r.form.at} x={r.form} />}
+      {!!r.changes?.length && (
+        <dl data-testid="changes" className="mt-4 rounded-[22px] bg-fill px-4">
+          {r.changes.map((x, i) => (
+            <div key={i} className="flex items-baseline justify-between gap-4 border-b border-[#E9E9E6] py-2.5 last:border-0">
+              <dt className="shrink-0 text-[15px] text-muted">{x.label}</dt>
+              <dd className="text-end text-[16px] font-bold tabular-nums">{x.from !== undefined && <span className="font-normal text-muted">{x.from}<span aria-label="to" className="px-1.5">→</span></span>}{x.to}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {people.length > 0 && (
         <div className="mt-4 border-t border-line">
           {people.map((c) => (
@@ -274,7 +292,7 @@ export function AssistantCard({ source }: { source: Source }) {
         </div>
       )}
       {yesNo.length > 0 && (
-        <div className="mt-5 flex flex-col gap-2.5">
+        <div className={r.form ? 'sticky -bottom-4 -mx-6 mt-3 grid grid-cols-2 gap-2.5 bg-white px-6 pb-4 pt-3' : 'mt-5 flex flex-col gap-2.5'}>
           {yesNo.map((c) => (
             <button key={c.value} onClick={() => choose(c)} className={`${c.kind === 'yes' ? 'btn-main' : 'btn-soft'} btn-big w-full`}>{c.kind === 'yes' && tone === 'confirm' ? plain(c.label).replace(/^Yes\b/, 'Yes, save') : plain(c.label)}</button>
           ))}

@@ -75,7 +75,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     const d = store.get();
     // Hindi letters → Hinglish, everywhere: the card, the saved notes and to-dos, the "heard" line
     const names = [...d.customers, ...d.suppliers];
-    const input: Input = input0.kind === 'text' && d.settings.script !== 'devanagari'
+    const input: Input = input0.kind === 'text' && !input0.text.startsWith('#in:') && d.settings.script !== 'devanagari'
       ? { ...input0, text: prepare(input0.text, names, d.settings.lang), alternatives: input0.alternatives?.map((a) => prepare(a, names, d.settings.lang)) }
       : input0;
     const ctx = { ...d, locked: optsRef.current.locked, lockedBalance: d.settings.lockedBalance, preferred: d.settings.lang };
@@ -230,7 +230,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     if (!queue.length) return;
     const drain = async () => {
       const item = queueRef.current[0];
-      if (!item || !navigator.onLine || engineRef.current.phase.k !== 'idle' || engineRef.current.work) return;
+      if (!item || !navigator.onLine || engineRef.current.phase.k !== 'idle' || engineRef.current.work || engineRef.current.intake) return;
       const rest = queueRef.current.filter((x) => x !== item);
       queueRef.current = rest; // taken: the next tick must not take it again
       setQueue(rest);

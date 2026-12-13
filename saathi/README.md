@@ -1,106 +1,74 @@
-# Zubaani Saathi
+# Zubaani for tiffin businesses
 
-**A voice assistant for every small business, because the app adapts itself to the business you run.** Say it in your language. Zubaani files it in the right place and reads it back before saving.
+**A voice assistant for home tiffin businesses.** Say what changed, in Hindi, Hinglish or English. Zubaani shows what it will change, and after a yes the plan, the kitchen count, the orders and the dues all follow.
 
-Live: https://whysush.github.io/zubaani/
+Live: https://whysush.github.io/zubaani/ (press **See an example** for a sample business; nothing to install)
 
 ## The problem
 
-A salon, a tiffin service, a laundry, a tailor, a tuition teacher and a kirana store look like different businesses. Day to day they all juggle the same five things:
+A tiffin business changes every day. Neha is away for five days, Rahul starts on Monday, Priya wants no lunch tomorrow, and someone keeps upvaas on Thursdays. These changes arrive by call and WhatsApp while the owner is cooking. One missed message means a wasted meal, a missed delivery or a wrong bill.
 
-| | What it means | Where it lives today |
-|---|---|---|
-| **People** | customers, clients, students, members | memory, a phone's contact list |
-| **Money** | udhaar, advances, monthly fees, cash and UPI | a notebook, or a khata app |
-| **Work** | orders that come in and go out: a laundry bag, a blouse, a phone, a cake | paper slips |
-| **Time** | appointments, fittings, classes, home visits | a diary, WhatsApp chats |
-| **Routine** | daily tiffins, milk rounds, monthly fees, and who is off which day | memory, and month-end arguments |
+## What you can say
 
-Existing apps cover one of these, need typing, and assume English. The owner's hands are busy, so the notebook wins.
+| You say | What happens after "haan" |
+|---|---|
+| "Aaj kitne tiffin banane hain?" | An answer: lunches and dinners, for whom, how many veg, non-veg, Jain and fasting. Nothing is saved |
+| "Neha kal se paanch din bahar hai, tiffin pause kar do" | The card shows tomorrow's count before and after, the days off and what is not charged |
+| "Naya customer Rahul Mehta" | Asks the rest one question at a time (below) |
+| "Lunch ban raha hai", "lunch taiyar hai", "lunch nikal gaya" | The orders move to Cooking, Ready, On the way |
+| "Priya aur Rohit ka tiffin deliver ho gaya" | Marked delivered, and each meal is charged once |
+| "Aaj kitna kamaaya aur kitna pending hai?" | Earned, received and still to collect |
+| "Neha ne 500 diye UPI se" | Payment recorded |
 
-## What Saathi does
+## A new customer
 
-### Set up in a minute, your way
+Each question shows its own box, and a spoken answer fills the same box as a tapped one.
 
-1. **About you:** your name, the business name, and your language.
-2. **What you do,** in your own words. You can type it or say it with the keyboard's mic, e.g. "Tiffin service, 30 customers take lunch daily, I bill them monthly."
-3. **Payments and WhatsApp,** both optional:
-   - **UPI ID:** for payment QR codes and links in reminders.
-   - **Your WhatsApp number:** so you can send yourself the day's summary.
-4. **Your app.** Saathi reads the description on the phone and suggests which parts to switch on, with the reason for each ("You wrote *monthly*, so Regular plans"). You switch any on or off.
+1. Name
+2. Veg, non-veg or Jain
+3. Days that are only veg, and upvaas days: two rows of seven days
+4. On upvaas days: no tiffin, or fasting food
+5. Breakfast, lunch, dinner, or any of them
+6. Which days of the week
+7. The first day
+8. The price of each meal, and whether they pay daily, weekly or monthly
+9. Address
+10. Phone
 
-The eight parts are Today's money, Khata (udhaar), To-do and reminders, Orders, Appointments, Regular plans, Stock and buying list, and Day summary and alerts. All of them can be changed later in **Settings → Layout**, as can the names of the order stages.
+One sentence can answer several questions ("Rahul ko Monday se lunch, 100 rupaye"). Most can be skipped. Every filled line opens again with a tap. Nothing is saved before the yes on the last card.
 
-There is one app and one screen layout for everyone; only the parts you use are shown. Anyone who wants to look first can open a sample business: a salon, a tiffin service, a tailor and nine more.
+## The screens
 
-Some examples of what you can say, by kind of business:
+- **Today:** what to cook, the stage of each order, the backlog, payments due, and earnings for the day, week and month.
+- **Orders:** To cook → Cooking → Ready → On the way → Delivered, for one person or a whole meal, with what each person eats that day. A button opens WhatsApp with "your tiffin is on the way".
+- **Backlog:** meals nobody marked as delivered or missed. Each needs one answer, because it decides the bill.
+- **Customers:** food, plans, pauses and the account of each person.
+- **Money:** payments, who owes, and a **Remind** button that opens WhatsApp with the message written. Late is counted from the plan: daily, weekly or monthly.
 
-| Trade | What you say | What Saathi does |
-|---|---|---|
-| Salon / parlour | "Priya kal 4 baje facial" | Books 4:00 pm tomorrow, 60 min, ₹800 from the price list, warns if it clashes |
-| | "Priya aa gayi" | Marks the visit done and asks: cash, UPI or khata? |
-| Tailor / boutique | "Kavita ka blouse 450 advance 200 Monday tak" | Order: ₹450, ₹200 advance received, due Monday, stage *Measured* |
-| | "Meena ka suit ready" | Moves it to *Ready* and offers a WhatsApp "your order is ready" message |
-| Laundry / press | "Rohan ke 12 kapde press kal shaam tak" | 12 pieces × ₹10 = ₹120, due tomorrow 6 pm |
-| | "Priya ke kapde de diye" | Handed over: "₹60 to take. Paid now?" |
-| Tiffin / mess | "Neha roz lunch tiffin 90 rupay" | A daily plan at ₹90 |
-| | "Priya kal tiffin nahi lenge" | Tomorrow is off and not charged |
-| | "Meena ka mahine ka bill" | "10 × ₹90 = ₹900. Add to the khata?" A month is billed only once |
-| Tuition | "Neha ki fees 1500 har mahine" | A monthly fee plan |
-| | "kis kis ki fees baaki hai" | "3 people owe ₹1,650: …" and opens the collection list |
-| Milk / paper / water | "Mehta ji 3 din doodh nahi" | Fri–Sun off, not charged |
-| Repair shop | "Farah ka phone screen 1500 kal shaam tak" | A repair ticket with stages *Received → Repairing → Ready → Delivered* |
-| Home bakery | "Kavita ka 1 kg chocolate cake Saturday 900 advance 300" | Order ₹900, advance ₹300, due Saturday (900 is read as money, not 9 o'clock) |
-| Plumber / electrician / AC | "Farah ke ghar Monday 10 baje AC service" | A home visit at 10:00 Monday, ₹600 |
-| Gym / yoga | "Neha ki membership 1000 har mahine" | A monthly membership |
-| Kirana | "Sharma ji 250 ka saman udhaar" | The original khata, unchanged |
-| Any business | "aaj kya hai" | The day in three sentences, read aloud |
+## How the money works
 
-### The Today screen
-
-One screen answers "what do I do now?":
-
-- A spoken summary of the day.
-- Money in today, money to collect, and the trade's key count.
-- What's next, in time order.
-- **Needs attention**, worked out on the phone from the owner's own records:
-  - an order that has been ready for days and not collected
-  - an order that is late
-  - money owed for 30+ days
-  - a regular client who has stopped coming (gone twice as long as their usual gap)
-
-  Each one has a ready-written WhatsApp message.
-
-## Why it is safe to trust with money
-
-- **Nothing is saved without a yes**, on a card that shows exactly what will be saved. A tap on a button is that yes.
-- **One card saves once.** A double tap or a repeated "haan" never charges twice; every save carries a key.
-- **A name that fits two people is asked about** ("Which one?") before anything is saved.
-- **Append-only money.** A mistake is reversed or cancelled, never deleted. Every save has a 10-second Undo.
-- **Off days are never charged**, and the bill card says how many days were skipped.
-
-## Privacy
-
-Speech is turned into text on the device: the built-in model runs in the browser, or uses the phone's own recogniser. When the browser's online recogniser is used, the card says so. All data stays in the browser on that device. There is no account, no server and no tracking. It works offline after the first visit. A PIN lock and encrypted backups come from Zubaani.
+- A meal is charged when it is marked **delivered**, at the price on that day. Paused, skipped and missed meals are not charged.
+- Taking back a delivery takes back its charge. A new price does not change meals already delivered.
+- **Nothing is saved without a yes.** One card saves once, and every save has a 10-second Undo.
+- Dates are asked for, not guessed. If a name fits two people, it asks which one.
 
 ## How it works
 
 ```
-speech (on device) ─► text ─► work.ts ── orders, bookings, plans, bills, "who owes", "aaj kya hai"
-                                  │
-                                  └─(anything else)─► engine.ts ── khata, payments, to-dos, deliveries, stock
-                                                          (Zubaani's tested engine, 12 languages)
-          card (read-back) ─► yes ─► effects ─► store (localStorage, append-only)
+speech or typing ─► text ─► tiffinTalk.ts / intake.ts ─► card (before → after) ─► yes ─► effects ─► store
+                                   │                                                        (append-only money)
+                                   └─ anything else ─► engine.ts: udhaar, payments, to-dos
 ```
 
 | File | What it holds |
 |---|---|
-| `src/core/trades.ts` | The eight parts and the suggestions made from a description; the sample trades' words, order stages, price lists and examples |
-| `src/core/work.ts` | Orders, bookings, plans, bills, the day summary, nudges, and the dialogue around them |
-| `src/core/demo.ts` | A sample book per trade, dated from "now", so every trade can be tried in one tap |
-| `src/ui/` | Today, Work, Money, Setup, and the bottom bar for talking or typing |
+| `src/core/tiffin.ts` | The day's board, order stages, charging, backlog, earnings, late payments |
+| `src/core/tiffinTalk.ts` | Understanding sentences about plans, pauses, counts and deliveries |
+| `src/core/intake.ts`, `src/core/diet.ts` | The guided new customer; what each person eats on each day |
+| `src/core/demoTiffin.ts` | The sample business, dated from today |
+| `src/ui/Tiffin.tsx`, `src/ui/Intake.tsx` | The orders, plans, dues and earnings screens; the new-customer form |
 
-Saathi is a separate app from the original Zubaani: its own folder, its own storage keys (`saathi:*`) and its own offline cache (`saathi-v1`). The two never touch each other's data.
+No AI service and no API key: sentences are understood by rules on the device. Data stays in the browser on that device, with no account and no server. It works offline after the first visit and the voice download.
 
 ## Run it
 
@@ -114,17 +82,11 @@ npm run build:saathi        # saathi/dist
 
 ## Tests
 
-`npm run test:saathi`: 975 tests, all passing on 13 December 2026. They include:
+On 13 December 2026, 983 tests ran on this code without the random-conversation test (`tests/fuzz.test.ts`, which is slow): 982 passed, none failed, and one was skipped because it needs a build first. The tiffin tests are in `tests/tiffin.test.ts`: the count, pauses, deliveries and charges, the guided new customer, order stages, the backlog and late payments.
 
-- Zubaani's original 916 tests, run against Saathi's copy of the engine.
-- New tests for orders, bookings, plans and bills: `tests/work.test.ts`.
-- Tests for misheard words and Indian English: `tests/hearing.test.ts`.
-- Tests for unusual wording and for reading the sound again with the shop's names: `tests/phrasings.test.ts`.
-- One test that sends **every example sentence of every trade** to its sample book, checks it is understood, and checks that a yes saves it.
+## Limits
 
-## Limits, honestly
-
-- The order, booking and plan sentences are understood in English and Hinglish. Khata, payments and to-dos work in all 12 languages, as in Zubaani. New screen text is in English, with Hindi beside it.
-- The trade's price list is a starting point. Editing it on screen is not built yet.
-- WhatsApp messages open WhatsApp with the text filled in. The owner presses send; nothing is sent automatically. That needs Meta's paid Business API, which Saathi does not use.
-- The suggestions come from the words in the description, matched on the phone. They are not from an online AI model, so nothing is uploaded, but they will not understand an unusual description. That is why every suggestion shows its reason and can be switched.
+- Plans, pauses and deliveries are understood in Hindi, Hinglish and English. Payments and to-dos also work in the other nine languages.
+- WhatsApp opens with the message written; **the owner presses send**. Sending by itself needs WhatsApp's paid Business service, which this app does not use.
+- The test sentences were written by AI and the test voices are computer-made. No tiffin owner has tried it yet.
+- The book is on one device. There is no sync between phones; **Settings → Back up** makes a copy.

@@ -32,7 +32,9 @@ export function ruleFallsOn(rule: Recur, start: number, at: number): boolean {
   const last = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate(); // the 31st becomes the last day of a shorter month
   return b.getDate() === Math.min(a.getDate(), last) && ((b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth()) % every === 0;
 }
-export const dueOn = (s: Subscription, at: number) => isActive(s) && !pausedOn(s, at) && ruleFallsOn(ruleOf(s), s.start ?? 0, at);
+/** Is the day past the plan's last day? */
+export const endedBy = (s: Subscription, at: number) => s.until !== undefined && dayNo(at) > dayNo(s.until);
+export const dueOn = (s: Subscription, at: number) => isActive(s) && !endedBy(s, at) && !pausedOn(s, at) && ruleFallsOn(ruleOf(s), s.start ?? 0, at);
 export const deliveredOn = (s: Subscription, at: number) => !!s.done?.includes(dayKey(at));
 
 export const skippedOn = (s: Subscription, at: number) => !!s.skipped?.includes(dayKey(at));
@@ -53,7 +55,7 @@ export function dayState(s: Subscription, at: number): DayStatus | 'paused' | 'o
   if (deliveredOn(s, at)) return 'done';
   if (skippedOn(s, at)) return 'skipped';
   if (pausedOn(s, at)) return 'paused';
-  return ruleFallsOn(ruleOf(s), s.start ?? 0, at) && isActive(s) ? 'pending' : 'off';
+  return ruleFallsOn(ruleOf(s), s.start ?? 0, at) && isActive(s) && !endedBy(s, at) ? 'pending' : 'off';
 }
 
 // ---------------- monthly bills ----------------

@@ -191,8 +191,13 @@ test('every "Try these" sentence of every trade is understood on its sample book
   }
 });
 
+/** Day plans billed at the month's end: any trade but tiffin, whose meals are charged as they are delivered. */
+const dayPlans = () => {
+  const b = demoShop('other', { ...seedData().settings, lang: 'en' }, +NOW), day = (n: number) => new Date(+NOW + n * 86400000).setHours(0, 0, 0, 0);
+  return { ...b, subscriptions: [0, 1, 2, 5, 8].map((c, i) => ({ id: `s${i}`, customerId: `d${c}`, item: 'Lunch tiffin', schedule: '', repeat: 'daily' as const, qty: 1, start: day(-20), rate: 90, pauses: i === 2 ? [{ id: 'p', from: day(0), to: day(1), source: 'app' as const }] : [], createdAt: day(-40), source: 'app' as const })) };
+};
 test('plans: a daily tiffin bills every day except skipped ones, and one month is billed only once', () => {
-  const base = demoShop('tiffin', { ...seedData().settings, lang: 'en' }, +NOW);
+  const base = dayPlans();
   let r = chat(base, 'Neha roz lunch tiffin 90 rupay', 'haan');
   const sub = r.s.subscriptions.find((s) => s.customerId === 'd3')!;
   assert.equal(sub.rate, 90);
@@ -211,7 +216,7 @@ test('plans: a daily tiffin bills every day except skipped ones, and one month i
 });
 
 test('plans: a skipped day is not charged', () => {
-  const base = demoShop('tiffin', { ...seedData().settings, lang: 'en' }, +NOW);
+  const base = dayPlans();
   // Anjali's sample plan is paused today and tomorrow: 9 of 10 days so far
   const r = chat(base, 'Anjali ka mahine ka bill');
   assert.match(r.last.en, /9 × ₹90 = ₹810 \(1 day skipped/);
@@ -259,7 +264,7 @@ import { suggest, featuresOf, examplesFor, FEATURES } from '../src/core/trades';
 const onOf = (d: string) => suggest(d).suggestions.filter((s) => s.on).map((s) => s.feature).sort();
 
 test('suggestions come from the owner\'s own words, each with a reason', () => {
-  assert.deepEqual(onOf('Tiffin service. 30 customers take lunch daily, I bill them monthly.'), ['brief', 'jobs', 'khata', 'money', 'plans', 'stock', 'todo'].sort());
+  assert.deepEqual(onOf('Tiffin service. 30 customers take lunch daily, I bill them monthly.'), ['brief', 'jobs', 'khata', 'money', 'plans', 'todo']);
   const salon = suggest('Ladies beauty parlour. Regular clients come by appointment.');
   assert.equal(salon.trade, 'salon');
   assert.ok(salon.suggestions.find((s) => s.feature === 'bookings')!.on);

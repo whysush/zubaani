@@ -8,14 +8,13 @@ import { VoiceSetup } from './ui/Voice';
 import { LockGate, PinDialog } from './ui/Shop';
 import { Setup } from './ui/Setup';
 import { TodayTab } from './ui/Today';
-import { partsOf, WorkPart, WorkTab, partLabel, BookingCard, JobCard } from './ui/Work';
+import { partsOf, WorkPart, WorkTab, partLabel } from './ui/Work';
 import { MoneyTab } from './ui/Money';
 import { Composer } from './ui/Composer';
 import { DELIVERED, store, useShop } from './store';
 import { native } from './voice/native';
-import { examplesFor, featuresOf, layoutOf, suggest, TRADES, TradeId, tradeOf } from './core/trades';
-import { FeaturePicker } from './ui/Setup';
-import { formatINR } from './core/numbers';
+import { examplesFor, featuresOf, tradeOf } from './core/trades';
+import { PriceFields } from './ui/Setup';
 
 type Tab = 'today' | 'work' | 'people' | 'money';
 
@@ -82,9 +81,9 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
   const trade = tradeOf(shop.profile?.trade);
   const parts = partsOf(shop.profile);
   const work = part && parts.includes(part) ? part : parts[0];
-  const sheet = !a.mic.listening && !a.mic.opening && ((!!a.reply && !isSlim(a.reply)) || a.mic.thinking || a.voiceSetup);
+  const sheet = (!!a.reply?.form || (!a.mic.listening && !a.mic.opening)) && ((!!a.reply && !isSlim(a.reply)) || a.mic.thinking || a.voiceSetup);
   const toWork = (p: WorkPart) => { go('work'); setPart(p); };
-  const tabs = ([['today', 'home', 'Today'], ['work', 'clip', 'Work'], ['people', 'person', trade.person[1]], ['money', 'cash', 'Money']] as [Tab, IconName, string][])
+  const tabs = ([['today', 'home', 'Today'], ['work', 'tiffin', 'Orders'], ['people', 'person', trade.person[1]], ['money', 'cash', 'Money']] as [Tab, IconName, string][])
     .filter(([k]) => k !== 'money' || featuresOf(shop.profile).some((f) => f === 'money' || f === 'khata')).filter(([k]) => k !== 'work' || parts.length > 0);
   return (
     <>
@@ -97,10 +96,10 @@ function Shell({ tab, go, part, setPart, money, setMoney, customer, setCustomer,
         {!settings && !customer && <ModeToggle />}
         {!settings && <button aria-label="Settings" data-testid="open-settings" onClick={() => setSettings(true)} className="grid h-12 w-12 shrink-0 place-items-center rounded-full"><Icon name="gear" size={24} stroke={1.7} /></button>}
       </header>
-      <main className="relative flex-1 overflow-y-auto">
+      <main key={settings ? 'settings' : customer ?? `${tab}:${part ?? ''}`} className="relative flex-1 overflow-y-auto">
         <LockGate>
           {settings ? <SettingsScreen /> : customer ? (
-            <div><CustomerDetail id={customer} back={() => setCustomer(null)} /><CustomerWork id={customer} /></div>
+            <CustomerDetail id={customer} back={() => setCustomer(null)} />
           ) : (
             <>
               {tab === 'today' && <TodayTab open={(id) => { go('people'); setCustomer(id); }} go={(w) => (w === 'money' ? (setMoney('in'), go('money')) : w === 'collect' ? (setMoney('collect'), go('money')) : w === 'settings' ? setSettings(true) : toWork(w))} />}
@@ -156,27 +155,10 @@ export function ModeToggle({ big = false }: { big?: boolean }) {
   );
 }
 
-/** Everything open for one person: their orders and bookings, under their khata. */
-function CustomerWork({ id }: { id: string }) {
-  const shop = useShop();
-  const jobs = (shop.jobs ?? []).filter((j) => j.customerId === id && j.status !== 'cancelled').sort((a, b) => b.createdAt - a.createdAt).slice(0, 10);
-  const bookings = (shop.bookings ?? []).filter((b) => b.customerId === id && b.status !== 'cancelled').sort((a, b) => b.at - a.at).slice(0, 10);
-  const paid = (shop.income ?? []).filter((x) => x.customerId === id && !x.cancelled).reduce((s, x) => s + x.amount, 0);
-  if (!jobs.length && !bookings.length && !paid) return null;
-  return (
-    <div data-testid="customer-work" className="space-y-4 px-6 pb-10">
-      {paid > 0 && <div className="text-[15px] text-muted">Paid for work in all: <span className="font-bold text-ink">{formatINR(paid)}</span></div>}
-      {jobs.length > 0 && <div><h3 className="sec">Orders</h3><ul>{jobs.map((j) => <JobCard key={j.id} j={j} />)}</ul></div>}
-      {bookings.length > 0 && <div><h3 className="sec">Visits</h3><ul className="space-y-5">{bookings.map((b) => <BookingCard key={b.id} b={b} compact={b.status !== 'booked'} />)}</ul></div>}
-    </div>
-  );
-}
-
 function SettingsScreen() {
   const shop = useShop();
   const p = shop.profile;
-  const [v, setV] = useState({ owner: p?.owner ?? '', name: p?.name ?? '', description: p?.description ?? '', phone: p?.phone ?? '', stages: (p?.stages ?? []).join(', ') });
-  const [fresh, setFresh] = useState<ReturnType<typeof suggest> | null>(null);
+  const [v, setV] = useState({ owner: p?.owner ?? '', name: p?.name ?? '', phone: p?.phone ?? '' });
   const [open, setOpen] = useState<string | null>(null);
   const save = (change: Parameters<typeof store.setProfile>[0]) => store.setProfile(change);
   const row = (k: string, label: string, value: string, children: React.ReactNode) => (
@@ -189,7 +171,6 @@ function SettingsScreen() {
       {open === k && <div className="pb-4 [&_.field]:bg-white">{children}</div>}
     </div>
   );
-  const stages = p?.stages?.length ? p.stages : layoutOf(p).job?.stages ?? [];
   return (
     <div className="space-y-8 px-6 pb-10 pt-3">
       <h1 className="title">Settings</h1>
@@ -197,29 +178,8 @@ function SettingsScreen() {
         {row('owner', 'Your name', p?.owner ?? '', <><input data-testid="set-owner" aria-label="Your name" value={v.owner} maxLength={40} onChange={(e) => setV({ ...v, owner: e.target.value })} onBlur={() => save({ owner: v.owner.trim() || undefined })} className="field" /></>)}
         {row('name', 'Business name', p?.name ?? '', <><input data-testid="set-name" aria-label="Business name" value={v.name} maxLength={50} onChange={(e) => setV({ ...v, name: e.target.value })} onBlur={() => { save({ name: v.name.trim() || undefined }); store.update((s) => ({ ...s, settings: { ...s.settings, shopName: v.name.trim() || s.settings.shopName } })); }} className="field" /></>)}
         {row('phone', 'WhatsApp number', p?.phone ?? '', <><input type="tel" aria-label="Your WhatsApp number" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} onBlur={() => save({ phone: v.phone.trim() || undefined })} className="field" /></>)}
-        {row('describe', 'What you do', tradeOf(p?.trade).short, <><textarea data-testid="set-describe" aria-label="What the business does" rows={3} value={v.description} maxLength={400} onChange={(e) => setV({ ...v, description: e.target.value })} onBlur={() => save({ description: v.description.trim() || undefined })} className="field resize-none" /></>)}
-        <button data-testid="suggest-again" onClick={() => { const r = suggest(v.description); setFresh(r); save({ description: v.description.trim() || undefined, trade: r.trade }); }} className="block min-h-[60px] w-full py-3 text-start">
-          <span className="block text-[17px] font-bold">Suggest features again</span>
-          <span className="block text-[14px] text-muted">{fresh ? 'Updated from your description. Nothing changes until you switch it.' : 'Reads your description again'}</span>
-        </button>
       </Group>
-      <Group title="What the app shows">
-        <FeaturePicker compact suggestions={fresh?.suggestions} value={featuresOf(p)} onChange={(f) => save({ features: f })} />
-        {featuresOf(p).includes('jobs') && (
-          <div>
-            <button onClick={() => setOpen(open === 'stages' ? null : 'stages')} className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-start">
-              <span className="min-w-0 flex-1"><span className="block text-[17px]">Order stages</span><span className="block text-[14px] text-muted">{stages.join(' → ')}</span></span>
-              <span className="text-[15px] text-muted">Edit</span><Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" />
-            </button>
-            {open === 'stages' && (
-              <label className="block pb-4 text-[14px] text-muted [&_.field]:bg-white">In order, with commas. The last one closes it.
-                <input data-testid="set-stages" value={v.stages} placeholder={layoutOf(p).job?.stages.join(', ')} onChange={(e) => setV({ ...v, stages: e.target.value })}
-                  onBlur={() => { const st = v.stages.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6); save({ stages: st.length >= 2 ? st : undefined }); }} className="field mt-1" />
-              </label>
-            )}
-          </div>
-        )}
-      </Group>
+      <Group title="Your usual prices"><div className="py-4 [&_.field]:bg-white"><PriceFields value={p?.services} onChange={(services) => save({ services })} /><p className="mt-2 text-[14px] text-muted">For new plans. Plans already running keep their own price.</p></div></Group>
       <Group title="Start again">
         <button onClick={() => save({ setUp: false })} className="flex min-h-[60px] w-full items-center justify-between py-2.5 text-start text-[17px]">Open setup again<Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" /></button>
       </Group>
@@ -233,25 +193,21 @@ function SaveWarning() {
   return store.saveFailed() ? <div role="alert" className="bg-red-600 px-4 py-2 text-center font-semibold text-white">Could not save on this phone. Free some space, or export a backup.</div> : null;
 }
 
-/** Desktop only: what this is, and every trade's sample book one click away. */
+/** Desktop only: what this is, and the sentences to try on the sample business. */
 function SidePanel({ onPick }: { onPick: () => void }) {
   const shop = useShop();
   const a = useAssistantCtx();
-  const trade = tradeOf(shop.profile?.trade);
   const sample = store.mode() === 'sample';
-  const pick = (t: TradeId) => {
-    a.dismiss(); store.loadDemo(t); onPick();
-  };
   return (
     <aside className="flex w-full max-w-[420px] flex-col">
       <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ink text-white"><Icon name="mic" size={20} /></span><span className="text-[18px] font-bold">Zubaani</span></div><ModeToggle big /></div>
       <h1 className="mt-7 text-[40px] font-bold leading-[1.15] tracking-[-0.03em]">Say it in your language. Zubaani keeps the book.</h1>
-      <p className="mt-3.5 text-[17px] leading-normal text-[#555]">A voice assistant for small Indian businesses. Describe your business and Zubaani suggests the parts you need. Nothing is saved until you say yes.</p>
+      <p className="mt-3.5 text-[17px] leading-normal text-[#555]">The voice assistant for home tiffin businesses. Say that a customer is away, and the plan, the kitchen count, the delivery list and the bill all change together. Nothing is saved until you say yes.</p>
       {sample && shop.profile?.setUp && (
         <>
-          <div className="sec mt-9">Try a sentence ({trade.short})</div>
+          <div className="sec mt-9">Try a sentence</div>
           <div className="border-t border-line">
-            {[...new Set([...examplesFor(shop.profile), 'aaj kya hai'])].slice(0, 6).map((e) => (
+            {[...examplesFor(shop.profile), 'Is mahine kiske kitne paise baaki hain?'].map((e) => (
               <button key={e} onClick={() => a.send(e, 'app', undefined, 'tap')} className="flex min-h-[52px] w-full items-center gap-3 border-b border-line py-2 text-start text-[16px]">
                 <span className="flex-1">“{e}”</span><Icon name="arrow" size={18} className="text-muted rtl:-scale-x-100" />
               </button>
@@ -259,16 +215,10 @@ function SidePanel({ onPick }: { onPick: () => void }) {
           </div>
         </>
       )}
-      {sample && <>
-      <div className="sec mt-7">Open a sample business</div>
-      <div className="flex flex-wrap gap-2">
-        {TRADES.filter((t) => t.id !== 'other').map((t) => (
-          <button key={t.id} data-demo={t.id} onClick={() => pick(t.id)} className={`chip ${shop.profile?.trade === t.id && shop.profile.setUp ? '!bg-ink text-white' : '!bg-white'}`}>{t.short}</button>
-        ))}
-      </div>
-      </>}
+      {sample && <button data-testid="reset-sample" onClick={() => { a.dismiss(); store.reset(); onPick(); }} className="mt-4 self-start text-[15px] text-muted underline underline-offset-[3px]">Start the sample again</button>}
+      {!sample && <button data-testid="try-sample" onClick={() => { a.dismiss(); store.setMode('sample'); onPick(); }} className="btn-main btn-big mt-7 self-start px-7">Try the sample business</button>}
       {sample && <button data-testid="own-setup" onClick={() => { a.dismiss(); store.setMode('own'); }} className="btn-main btn-big mt-7 self-start px-7">Go to my own business</button>}
-      <p className="mt-6 text-[13px] text-muted">In Chrome and Edge, speech goes to Google's speech service while you are online (you can turn this off in Settings). In Firefox, Firefox's own speech model is used where it has one, and it runs on this computer. Offline, it is turned into text on this computer and nothing is uploaded. <a className="underline" href="../">The original Zubaani (kirana khata)</a></p>
+      <p className="mt-6 text-[13px] text-muted">In Chrome and Edge, speech goes to Google's speech service while you are online (you can turn this off in Settings). In Firefox, Firefox's own speech model is used where it has one, and it runs on this computer. Offline, it is turned into text on this computer and nothing is uploaded.</p>
     </aside>
   );
 }

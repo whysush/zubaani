@@ -2,11 +2,12 @@
 // Every date is counted from "now", so the sample always has something for today.
 import { Booking, Customer, Income, Job, LedgerEntry, ShopData, Subscription, Task } from './types';
 import { seedData } from './seed';
+import { tiffinDemo } from './demoTiffin';
 import { bookingCfg, jobCfg, planCfg, TradeId, tradeOf } from './trades';
 
 const DAY = 86400000;
 const NAMES: Record<TradeId, string> = {
-  kirana: 'Gupta General Store', salon: 'Riya Beauty Parlour', tiffin: 'Annapurna Tiffin Service', laundry: 'Sai Laundry & Dry Clean',
+  kirana: 'Gupta General Store', salon: 'Riya Beauty Parlour', tiffin: 'Annapurna Tiffin Services', laundry: 'Sai Laundry & Dry Clean',
   tailor: 'Sundar Tailors', tuition: 'Bright Future Classes', dairy: 'Krishna Dairy', repair: 'Ali Mobile Repair',
   bakery: "Meera's Home Bakery", homeservice: 'Raju Electricals', fitness: 'Fit Zone Gym', other: 'My Business',
 };
@@ -16,6 +17,7 @@ const PEOPLE = [
 ] as const;
 
 export function demoShop(trade: TradeId, settings: ShopData['settings'], now = Date.now()): ShopData {
+  if (trade === 'tiffin') return tiffinDemo(settings, now);
   const t0 = tradeOf(trade);
   // a business with no trade of its own still gets every part, in plain words
   const t = { ...t0, job: t0.modules.includes('jobs') ? jobCfg(t0) : undefined, booking: t0.modules.includes('bookings') ? bookingCfg(t0) : undefined, plan: t0.modules.includes('plans') ? planCfg(t0) : undefined };
@@ -43,10 +45,9 @@ export function demoShop(trade: TradeId, settings: ShopData['settings'], now = D
       const s = svc[i % Math.max(1, svc.length)] ?? { name: t.job!.one, price: 500 };
       const own = ({
         laundry: [['12 kapde press', 120], ['8 kapde wash and iron', 240], ['2 saree dry clean', 500], ['15 kapde press', 150], ['1 blanket', 300]],
-        tiffin: [['30 thali birthday party', 3600], ['25 lunch boxes office', 2250], ['Kitty party snacks', 3000], ['15 dinner thali', 1800], ['Pooja prasad 5 kg', 2500]],
       } as Record<string, [string, number][]>)[trade]?.[i];
       const price = own ? own[1] : s.price || 500;
-      const food = trade === 'tiffin' || trade === 'bakery';
+      const food = trade === 'bakery';
       if (food && (i === 3 || i === 0)) { due = 0; ago = 0; } // food is not left ready for days
       const taken = at(-ago, 10);
       jobs.push({

@@ -20,6 +20,9 @@ import { collectionList } from './collect';
 import { deliveryGroups, pausedOn, ruleFallsOn, ruleOf } from './deliveries';
 import { extraStep } from './extra';
 import { dashStep, withPrefix } from './dash';
+import { boardOf, dateText as tiffinDate, livePlans } from './tiffin';
+import { intakeStep } from './intake';
+import { mendTiffin, tiffinBrief, tiffinStep } from './tiffinTalk';
 
 export interface WorkCtx extends EngineCtx {
   jobs?: Job[];
@@ -34,7 +37,7 @@ type Draft =
   | { k: 'stage'; jobId: string; to: number }
   | { k: 'settle'; what: 'job' | 'booking'; id: string; due: number; customerId?: string; title: string; status?: Booking['status'] }
   | { k: 'booking_status'; id: string; to: 'no_show' | 'cancelled' }
-  | { k: 'effects'; effects: Effect[]; ok: Reply; savedIds: string[] }; // ready-made changes, saved on a yes
+  | { k: 'effects'; effects: Effect[]; ok: Reply; savedIds: string[]; heard?: string }; // ready-made changes, saved on a yes
 
 /** Who an order or booking is for: a customer, or a new name that becomes one on save. */
 type Who = { customer: Customer } | { name: string };
@@ -620,7 +623,7 @@ export interface Day {
   inToday: number;              // money in today: income + khata payments
   nudges: Nudge[];
 }
-export interface Nudge { id: string; kind: 'ready_waiting' | 'late_job' | 'old_due' | 'regular_missing' | 'gap_today'; en: string; hi: string; customerId?: string; jobId?: string }
+export interface Nudge { id: string; kind: 'plan_ending' | 'ready_waiting' | 'late_job' | 'old_due' | 'regular_missing' | 'gap_today'; en: string; hi: string; customerId?: string; jobId?: string }
 
 export function dayOf(shop: ShopData, now = Date.now()): Day {
   const trade = tradeOf(shop.profile?.trade);
@@ -631,7 +634,8 @@ export function dayOf(shop: ShopData, now = Date.now()): Day {
   const ticked = trade.id === 'kirana' || trade.id === 'dairy';
   const groups = isOn(shop.profile, 'plans') && ticked ? deliveryGroups(shop, now) : [];
   const live = shop.subscriptions.filter((x) => !x.stopped && (x.repeat ?? 'daily') === 'daily' && ruleFallsOn(ruleOf(x), x.start ?? 0, now));
-  const plans = isOn(shop.profile, 'plans') && !ticked && live.length ? { due: live.filter((x) => !pausedOn(x, now)).length, off: live.filter((x) => pausedOn(x, now)).length, unit: planCfg(trade).unit } : null;
+  const board = trade.id === 'tiffin' ? boardOf(shop, now) : null;
+  const plans = board ? (board.total || board.off.length ? { due: board.total, off: board.off.length, unit: 'tiffin' } : null) : isOn(shop.profile, 'plans') && !ticked && live.length ? { due: live.filter((x) => !pausedOn(x, now)).length, off: live.filter((x) => pausedOn(x, now)).length, unit: planCfg(trade).unit } : null;
   const deliveries = { due: groups.reduce((s, g) => s + g.due, 0), done: groups.reduce((s, g) => s + g.done, 0) };
   const end = new Date(now); end.setHours(23, 59, 59, 999);
   const tasks = shop.tasks.filter((t) => t.status === 'open' && t.dueAt && t.dueAt <= end.getTime()).length;
@@ -655,6 +659,11 @@ export function nudges(shop: ShopData, now = Date.now()): Nudge[] {
       out.push({ id: `lj:${j.id}`, kind: 'late_job', jobId: j.id, customerId: j.customerId, en: `${name(j.customerId)}'s ${j.title} was due ${dayWord(j.dueAt, now)[0]}. Not ready yet.`, hi: `${name(j.customerId)} ka ${j.title} ${dayWord(j.dueAt, now)[1]} tak dena tha. Abhi ready nahi.` });
     }
   }
+  // a tiffin plan about to run out: the moment to ask for another month
+  if (shop.profile?.trade === 'tiffin') for (const c of shop.customers) {
+    const s = livePlans(shop, c.id, now).filter((x) => x.until && x.until - now < 4 * DAY), end = s[0]?.until;
+    if (end) out.push({ id: `pe:${c.id}:${end}`, kind: 'plan_ending', customerId: c.id, en: `${c.name}'s plan ends ${tiffinDate(end)}. Renew it?`, hi: `${c.name} ka plan ${tiffinDate(end)} ko khatam hai. Badha dein?` });
+  }
   for (const x of collectionList(shop, now).filter((x) => x.days >= 30).slice(0, 3)) {
     out.push({ id: `od:${x.customer.id}`, kind: 'old_due', customerId: x.customer.id, en: `${x.customer.name} owes ${formatINR(x.owes)} for ${x.days} days.`, hi: `${x.customer.name} ke ${formatINR(x.owes)} ${x.days} din se baaki hain.` });
   }
@@ -677,6 +686,7 @@ export function nudges(shop: ShopData, now = Date.now()): Nudge[] {
 
 /** "Aaj kya hai": the day in two or three sentences. */
 export function brief(shop: Pick<WorkCtx, 'customers' | 'ledger' | 'tasks' | 'subscriptions' | 'jobs' | 'bookings' | 'income' | 'profile' | 'products' | 'learned'>, lang: Lang, now = Date.now()): Reply {
+  if (shop.profile?.trade === 'tiffin') { const [en, hi] = tiffinBrief(shop, now); return say(lang, 'info', en, hi); }
   const day = dayOf(shop as ShopData, now);
   const en: string[] = [], hi: string[] = [];
   const next = day.bookings.find((b) => b.status === 'booked' && b.at >= now - 15 * 60000);
@@ -780,6 +790,29 @@ const NOTHING = {
 
 /** What the whole sentence means first (meaning.ts), then its words. */
 export function saathiStep(state: EngineState, input: Input, ctx: WorkCtx): Result {
+  if (input.kind === 'text' && ctx.profile?.trade === 'tiffin' && (state.intake || input.text.startsWith('#in:'))) {
+    const r = intakeStep(state, input.text, ctx, input.source);
+    if (r) return r;
+    // yes or no on the last look: the card's own answer, and the form is finished
+    const a = wordsStep({ ...state, intake: undefined }, input, ctx);
+    return a;
+  }
+  if (state.intake && input.kind !== 'audio_error') state = { ...state, intake: undefined };
+  if (state.intake) { const r = wordsStep(state, input, ctx); return { ...r, state: { ...state }, reply: { ...r.reply, form: state.intake } }; } // not heard: the question stays
+  if (input.kind === 'text' && ctx.profile?.trade === 'tiffin' && input.text.trim() && (state.phase.k === 'idle' || /\b(?:tiffin|lunch|dinner|pause|deliver\w*)\b/i.test(input.text))) {
+    // meals first: a plan, a pause, a delivery, the kitchen count. A card waiting for its yes keeps its answer.
+    const card = state.work?.at === 'confirm' && state.work.d.k === 'effects' ? state.work.d.heard : undefined;
+    // "nahi, 5 din" or just "120" while a card waits: the same sentence, corrected
+    const fixed = card ? mendTiffin(card, input.text) : undefined;
+    if (fixed) { const r = tiffinStep({ ...state, work: undefined, phase: { k: 'idle' }, queue: [] }, fixed, ctx, input.source); if (r) return r; }
+    const p = state.prefix ? withPrefix(state, input.text) : null, said = p ? p.text : input.text;
+    const answer = (state.work || state.phase.k !== 'idle') && !['none', 'other', 'unknown', undefined, null].includes(classify(shopTokens(input.text, ctx, 'hi')) as never);
+    if (said && !answer) {
+      const r = tiffinStep({ ...(p?.state ?? state), work: undefined, phase: { k: 'idle' }, queue: [] }, said, ctx, input.source);
+      // a card that was still waiting is let go, and said so
+      if (r) return state.work?.at === 'confirm' && r.state.work ? { ...r, reply: { ...r.reply, hint: state.lang === 'hi' ? 'Pichhla wala save nahi hua.' : 'The card before this was not saved.' } } : r;
+    }
+  }
   if (input.kind !== 'text' || state.phase.k !== 'idle' || state.work || state.prefix || input.text.trim().split(/\s+/).length < 3) return wordsStep(state, input, ctx);
   const r = wordsStep(state, input, ctx), lang = r.state.lang;
   if (lang !== 'hi' && lang !== 'en') return r;
@@ -903,6 +936,7 @@ type PlanDraft =
 export function planStep(state: EngineState, r: { toks: Token[]; n: Set<string>; nums: NumberSpan[]; text: string }, ctx: WorkCtx, source: Source, now: number): Result | null {
   const lang = state.lang;
   const trade = tradeOf(ctx.profile?.trade);
+  if (trade.id === 'tiffin') return null; // meals are charged one by one as they are delivered (tiffinTalk.ts): a month's bill on top would charge twice
   const subs = (ctx.subscriptions ?? []);
   const live = subs.filter((s) => !s.stopped);
   const has = (s: Set<string>) => [...s].some((w) => r.n.has(w));

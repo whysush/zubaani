@@ -298,8 +298,9 @@ export function corpus(shopOf: (t: TradeId) => ShopData = sample): Case[] {
       // a new customer: the name, the address and the nickname each in its own place, and no money
       d(['add new customer joginder ghar 607'], { k: 'newcust', name: 'Joginder', flat: '607' });
       d(['naya customer joginder ghar chhe sau saat'], { k: 'newcust', name: 'Joginder', flat: '607' });
-      d(['add new customer', 'joginder ghar 607'], { k: 'newcust', name: 'Joginder', flat: '607' });
-      d(['add new customer', 'joginder ghar chhe sau saat'], { k: 'newcust', name: 'Joginder', flat: '607' });
+      const rest = t.id === 'tiffin' ? ['veg', 'nahi', 'lunch', 'bas'] : []; // the tiffin form asks on
+      d(['add new customer', 'joginder ghar 607', ...rest], { k: 'newcust', name: 'Joginder', flat: '607' });
+      d(['add new customer', 'joginder ghar chhe sau saat', ...rest], { k: 'newcust', name: 'Joginder', flat: '607' });
       d(['add new customer joginder flat 302 sai residency nickname pappu'], { k: 'newcust', name: 'Joginder', flat: '302', building: 'Sai Residency', nick: 'Pappu' });
       d(['naya customer joginder ghar number 607 aur nickname pappu'], { k: 'newcust', name: 'Joginder', flat: '607', nick: 'Pappu' });
       d([`${n} ka address 302 Sai Residency hai`], { k: 'address', who: nm });

@@ -26,6 +26,11 @@ import { Customer, LedgerEntry } from '../core/types';
 import { collectionList } from '../core/collect';
 import { tradeOf } from '../core/trades';
 import { whenText } from '../core/work';
+import { dateText, mealOf, planState } from '../core/tiffin';
+import { CustomerPlans } from './Tiffin';
+import { DietFields } from './Intake';
+import { fastOff, onDays } from '../core/diet';
+import { IntakeDraft } from '../core/intake';
 import { openWhatsApp, statementText } from '../statement';
 
 const when = (ts?: number) => ts ? new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -54,7 +59,7 @@ export function KhataTab({ open, book, setBook }: { open: (id: string) => void; 
 export function Customers({ open, onCollect }: { open: (id: string) => void; onCollect: () => void }) {
   const shop = useShop();
   const { t } = useT();
-  const [adding, setAdding] = useState(false);
+  const a = useAssistantCtx();
   const [q, setQ] = useState('');
   const bal = useMemo(() => balances(shop.ledger), [shop.ledger]);
   // everything shown in a row can be searched, in any script ("ramesh" also finds రమేష్)
@@ -68,6 +73,13 @@ export function Customers({ open, onCollect }: { open: (id: string) => void; onC
   const total = [...bal.values()].reduce((s, v) => s + Math.max(0, v), 0);
   const owing = useMemo(() => new Map(collectionList(shop, Date.now()).map((x) => [x.customer.id, x.days])), [shop]);
   const people = tradeOf(shop.profile?.trade).person[1];
+  // "Lunch, dinner", "Lunch, off till Tue"
+  const planOf = (id: string) => {
+    const now = Date.now(), live = shop.subscriptions.filter((s) => s.customerId === id && !s.once && planState(s, now) !== 'ended');
+    if (!live.length) return 'No plan';
+    const what = live.map((s) => mealOf(s)).join(', '), st = live.map((s) => planState(s, now));
+    return `${what[0].toUpperCase()}${what.slice(1)}${st.every((x) => x === 'paused') ? ', off now' : st.every((x) => x === 'starts') ? `, from ${dateText(live[0].start!)}` : ''}`;
+  };
   // with nothing owed: an appointment still to come, or an open order, says more than "Settled"
   const nextVisit = useMemo(() => {
     const m = new Map<string, number>(), from = Date.now() - 3600000;
@@ -86,14 +98,8 @@ export function Customers({ open, onCollect }: { open: (id: string) => void; onC
     <div className="px-6 pb-8 pt-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className="title">{people}</h1>
-        <button data-testid="add-person" onClick={() => setAdding(!adding)} className="flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-fill2 px-4 text-[15px] font-medium"><Icon name={adding ? 'close' : 'plus'} size={18} />{adding ? 'Close' : 'Add'}</button>
+        <button data-testid="add-person" onClick={() => a.send('#in:start', 'app', undefined, 'tap')} className="flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-fill2 px-4 text-[15px] font-medium"><Icon name="plus" size={18} />Add</button>
       </div>
-      {adding && (
-        <div className="mt-5 rounded-3xl bg-fill p-5 [&_.field]:bg-white">
-          <h2 className="mb-3 text-[20px] font-bold"><T k="addCustomer" /></h2>
-          <CustomerForm done={() => setAdding(false)} />
-        </div>
-      )}
       <button onClick={onCollect} data-testid="collect-total" className="mt-5 flex w-full items-center gap-3 rounded-[28px] bg-fill px-6 py-5 text-start">
         <span className="min-w-0 flex-1">
           <span className="block text-[34px] font-bold leading-tight tabular-nums">{formatINR(total)}</span>
@@ -117,7 +123,7 @@ export function Customers({ open, onCollect }: { open: (id: string) => void; onC
                 <Avatar name={c.name} size="h-12 w-12 text-[17px]" />
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-[17px]">{c.name}</span>
-                  {where && <span className="line-clamp-1 block text-[14px] text-muted">{where}</span>}
+                  <span className="line-clamp-1 block text-[14px] text-muted">{[planOf(c.id), where].filter(Boolean).join(' · ')}</span>
                 </span>
                 {b > 0
                   ? <span className="shrink-0 text-end"><span className={`block text-[17px] font-bold tabular-nums ${days !== undefined && days >= 30 ? 'text-red-700' : ''}`}>{formatINR(b)}</span>{days !== undefined && <span className="block text-[14px] text-muted">{days} day{days === 1 ? '' : 's'}</span>}</span>
@@ -164,8 +170,9 @@ const ADDRESS = [['flat', 'flatNo'], ['building', 'building'], ['place', 'area']
 export function CustomerForm({ customer, done }: { customer?: Customer; done: () => void }) {
   const { t } = useT();
   const shop = useShop();
-  const [v, setV] = useState({ name: customer?.name ?? '', flat: customer?.flat ?? '', building: customer?.building ?? '', place: customer?.place ?? '', landmark: customer?.landmark ?? '', phone: customer?.phone ?? '', nick: '' });
-  const clean = { name: v.name.trim(), flat: v.flat.trim().toUpperCase() || undefined, building: v.building.trim() || undefined, place: v.place.trim() || undefined, landmark: v.landmark.trim() || undefined, phone: v.phone.trim() || undefined };
+  const [eats, setEats] = useState<IntakeDraft>({ diet: customer?.diet, vegDays: customer?.vegDays, fastDays: customer?.fastDays, fastFood: customer?.fastFood });
+  const [v, setV] = useState({ name: customer?.name ?? '', flat: customer?.flat ?? '', building: customer?.building ?? '', place: customer?.place ?? '', landmark: customer?.landmark ?? '', phone: customer?.phone ?? '', nick: '', prefs: (customer?.prefs ?? []).join(', ') });
+  const clean = { name: v.name.trim(), flat: v.flat.trim().toUpperCase() || undefined, building: v.building.trim() || undefined, place: v.place.trim() || undefined, landmark: v.landmark.trim() || undefined, phone: v.phone.trim() || undefined, prefs: v.prefs.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 8), diet: eats.diet, vegDays: eats.diet === 'nonveg' && eats.vegDays?.length ? eats.vegDays : undefined, fastDays: eats.fastDays?.length ? eats.fastDays : undefined, fastFood: eats.fastDays?.length ? eats.fastFood ?? 'none' as const : undefined };
   // new customers: the names people really use ("Pappu, 302 wale"), so they can be found by voice
   const nicks = [...new Set(v.nick.split(',').map((x) => x.trim()).filter((x) => x && normalizeName(x) !== normalizeName(clean.name)))];
   const phoneOk = !clean.phone || !!waNumber(clean.phone);
@@ -178,7 +185,12 @@ export function CustomerForm({ customer, done }: { customer?: Customer; done: ()
       onSubmit={(e) => {
         e.preventDefault();
         if (!clean.name || same || !phoneOk) return;
-        if (customer) store.editCustomer(customer.id, clean);
+        if (customer) {
+          store.editCustomer(customer.id, clean);
+          // an upvaas day without tiffin leaves the plan
+          const moved = fastOff(clean).join() !== fastOff(customer).join() ? shop.subscriptions.filter((s) => s.customerId === customer.id && !s.once && planState(s, Date.now()) !== 'ended') : [];
+          if (moved.length) store.apply(moved.map((s) => ({ type: 'subscription', next: { ...s, ...onDays(s, clean, customer), change: { id: newId('u'), at: Date.now(), before: s } } })));
+        }
         else {
           // the address (or a nickname) said into the name box goes where it belongs, unless it was typed in its own box
           const split = !clean.flat && !clean.building && !clean.place && !clean.landmark ? splitNameBox(clean.name) : undefined;
@@ -199,6 +211,10 @@ export function CustomerForm({ customer, done }: { customer?: Customer; done: ()
       ))}
       <Field label={<T k="phone" />} error={!phoneOk}>{(id) => (
         <input id={id} data-testid="c-phone" type="tel" inputMode="tel" autoComplete="off" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} className="field" />
+      )}</Field>
+      <DietFields v={eats} set={setEats} />
+      <Field label="Food: what to leave out or add">{(id) => (
+        <input id={id} data-testid="c-prefs" value={v.prefs} maxLength={120} autoComplete="off" placeholder="no onion, less spicy" onChange={(e) => setV({ ...v, prefs: e.target.value })} className="field" />
       )}</Field>
       {same && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{t('samePerson')}</div>}
       {customer ? <Nicknames id={customer.id} /> : (
@@ -236,7 +252,6 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
     if (e.delta > 0) given += e.delta; else paidBack -= e.delta;
   }
   const bal = balanceOf(shop.ledger, id);
-  const subs = shop.subscriptions.filter((s) => isActive(s) && s.customerId === id);
   const where = placeText(c, 'Flat');
   const days = collectionList(shop, Date.now()).find((x) => x.customer.id === id)?.days;
   const late = bal > 0 && days !== undefined && days >= 30;
@@ -263,22 +278,22 @@ export function CustomerDetail({ id, back }: { id: string; back: () => void }) {
           </div>
           <div className="mt-8 text-[15px] text-muted">{bal > 0 ? `Due${days !== undefined ? ` · ${days} day${days === 1 ? '' : 's'}` : ''}` : bal < 0 ? 'Paid in advance' : mine.length ? 'Settled' : 'Nothing due'}</div>
           <div className={`amount mt-1 ${late ? 'text-red-700' : ''}`}>{formatINR(Math.abs(bal))}</div>
-          {mine.length > 0 && <div data-testid="totals" className="mt-2 text-[15px] text-muted">Given {formatINR(given)} · Paid {formatINR(paidBack)}</div>}
-          {subs.map((s) => <div key={s.id} className="mt-1 text-[15px] text-muted">{withAmount(s)} · {howOften('en', s)}{s.pauses.length ? ` · paused ${s.pauses.map(pauseText).join(', ')}` : ''}</div>)}
+          {mine.length > 0 && <div data-testid="totals" className="mt-2 text-[15px] text-muted">Meals and extras {formatINR(given)} · Paid {formatINR(paidBack)}</div>}
           <div className="mt-6 grid grid-cols-2 gap-3">
-            <button data-testid="add-credit" onClick={() => setKind('add_credit')} className="btn-soft btn-big !px-2 !text-[16px]">Add udhaar</button>
+            <button data-testid="add-credit" onClick={() => setKind('add_credit')} className="btn-soft btn-big !px-2 !text-[16px]">Add a charge</button>
             <button data-testid="add-payment" onClick={() => setKind('record_payment')} className="btn-main btn-big !px-2 !text-[16px]">Payment received</button>
           </div>
         </>
       )}
       {kind && !editing && (
         <div className="mt-4 space-y-3 rounded-3xl bg-fill p-5 [&_.field]:bg-white">
-          <div className="text-[14px] text-muted">{c.name.split(' ')[0]} · {kind === 'add_credit' ? 'Add udhaar' : 'Payment received'}</div>
+          <div className="text-[14px] text-muted">{c.name.split(' ')[0]} · {kind === 'add_credit' ? 'Add a charge' : 'Payment received'}</div>
           <KindSwitch kind={kind} set={setKind} />
           <EntryForm customerId={id} kind={kind} source="app" done={() => setKind(null)} />
           <button onClick={() => setKind(null)} className="min-h-[44px] w-full text-[15px] text-muted">Cancel</button>
         </div>
       )}
+      <CustomerPlans id={id} />
       <div className="mt-8"><CustomerTodos id={id} /></div>
       <div className="mt-8">
         <Title><T k="history" /></Title>

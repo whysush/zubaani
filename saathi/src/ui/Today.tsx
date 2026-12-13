@@ -15,7 +15,8 @@ import { matchesSearch } from '../core/search';
 import { Avatar, Icon } from './kit';
 import { EntryForm, KindSwitch } from './Assistant';
 import { CustomerForm } from './Tabs';
-import { BookingForm, JobForm } from './Work';
+import { Backlog, DuesCard, EarningsCard, KitchenCard, PlanForm } from './Tiffin';
+import { backlogOf } from '../core/tiffin';
 
 const greeting = (h: number) => (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
 const timeOf = (t: number) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?([ap])\.?m\.?/i, (_, x) => ` ${x.toLowerCase()}m`);
@@ -25,7 +26,7 @@ const startOf = (t: number) => new Date(t).setHours(0, 0, 0, 0);
 type Item = { key: string; at?: number; when: string; title: string; right?: string; quiet?: boolean; late?: boolean; customerId?: string; go?: Where };
 type Where = 'jobs' | 'bookings' | 'plans' | 'todo' | 'money' | 'collect' | 'settings';
 type IconName = Parameters<typeof Icon>[0]['name'];
-type Action = 'customer' | 'money' | 'todo' | 'order' | 'booking';
+type Action = 'customer' | 'money' | 'todo' | 'plan';
 
 export function TodayTab({ open, go }: { open: (id: string) => void; go: (where: Where) => void }) {
   const shop = useShop();
@@ -36,6 +37,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
   const l = layoutOf(shop.profile);
   const sample = store.mode() === 'sample';
   const day = useMemo(() => dayOf(shop, now), [shop, now]);
+  const late = useMemo(() => backlogOf(shop, now), [shop, now]);
   const b = useMemo(() => brief(shop, shop.settings.lang, now), [shop, now]);
   const owed = useMemo(() => collectionList(shop, now), [shop, now]);
   const name = (id?: string, who?: string) => shop.customers.find((c) => c.id === id)?.name.split(' ')[0] ?? who ?? '';
@@ -71,7 +73,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
   const forget: { key: string; text: string; go: Where }[] = [
     ...(lateTodos.length ? [{ key: 'late', text: `${lateTodos.length} to-do${lateTodos.length > 1 ? 's' : ''} from earlier days still open: ${lateTodos.slice(0, 2).map((t) => t.text).join(', ')}${lateTodos.length > 2 ? '…' : ''}`, go: 'todo' as const }] : []),
     ...(undated.length ? [{ key: 'undated', text: `${undated.length} to-do${undated.length > 1 ? 's' : ''} without a day: ${undated.slice(0, 2).map((t) => t.text).join(', ')}${undated.length > 2 ? '…' : ''}`, go: 'todo' as const }] : []),
-    ...(l.plan && plansLive && monthEnd <= 3 ? [{ key: 'bill', text: `The month ends in ${monthEnd || 'less than a'} day${monthEnd === 1 ? '' : 's'}. Make bills for ${plansLive} ${(l.plan.many ?? 'plans').toLowerCase()}.`, go: 'plans' as const }] : []),
+    ...(plansLive && owed.length && monthEnd <= 3 ? [{ key: 'bill', text: `The month is ending. Send ${owed.length} ${owed.length === 1 ? 'customer' : 'customers'} what they owe.`, go: 'collect' as const }] : []),
     ...(l.on('khata') && owed.length && !shop.settings.upiId ? [{ key: 'upi', text: 'Add your UPI ID, so payment reminders carry a link to pay you.', go: 'settings' as const }] : []),
   ];
 
@@ -79,9 +81,8 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
   const said = shop.ledger.some((e) => e.confirmed?.by === 'mic') || (shop.jobs ?? []).some((j) => j.heard) || (shop.bookings ?? []).some((x) => x.heard) || shop.tasks.some((t) => (t as { heard?: string }).heard);
   const steps: { key: string; label: string; done: boolean; act?: Action; go?: Where }[] = [
     { key: 'cust', label: `Add your first ${l.trade.person[0].toLowerCase()}`, done: shop.customers.length > 0, act: 'customer' },
-    ...(l.on('khata') ? [{ key: 'khata', label: 'Write an udhaar or a payment', done: shop.ledger.length > 0, act: 'money' as const }] : []),
-    ...(l.job ? [{ key: 'job', label: `Take your first ${l.job.one.toLowerCase()}`, done: (shop.jobs ?? []).length > 0, act: 'order' as const }] : []),
-    ...(l.booking ? [{ key: 'book', label: `Book an ${l.booking.one.toLowerCase()}`.replace(/\ban ([^aeiou])/i, 'a $1'), done: (shop.bookings ?? []).length > 0, act: 'booking' as const }] : []),
+    ...(l.on('khata') ? [{ key: 'khata', label: 'Write a payment', done: shop.ledger.length > 0, act: 'money' as const }] : []),
+    { key: 'plan', label: 'Start their tiffin plan', done: shop.subscriptions.length > 0, act: 'plan' as const },
     ...(l.on('todo') ? [{ key: 'todo', label: 'Add a to-do', done: shop.tasks.length > 0, act: 'todo' as const }] : []),
     { key: 'voice', label: 'Say something to Zubaani: tap “Tap to speak”', done: said },
     ...(l.on('khata') ? [{ key: 'upi', label: 'Add your UPI ID for payment links', done: !!shop.settings.upiId, go: 'settings' as const }] : []),
@@ -92,13 +93,11 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
   // ---- quick actions: what this business does most
   const actions: { k: Action; label: string; icon: IconName }[] = [
     { k: 'customer' as const, label: `New ${l.trade.person[0].toLowerCase()}`, icon: 'person' as const },
-    ...(l.on('khata') ? [{ k: 'money' as const, label: 'Udhaar / paid', icon: 'cash' as const }] : []),
-    ...(l.job ? [{ k: 'order' as const, label: `New ${l.job.one.toLowerCase()}`, icon: 'clip' as const }] : []),
-    ...(l.booking ? [{ k: 'booking' as const, label: l.booking.one, icon: 'calendar' as const }] : []),
+    { k: 'plan' as const, label: 'New plan', icon: 'tiffin' as const },
+    ...(l.on('khata') ? [{ k: 'money' as const, label: 'Payment', icon: 'cash' as const }] : []),
     ...(l.on('todo') ? [{ k: 'todo' as const, label: 'To-do', icon: 'tasks' as const }] : []),
   ].slice(0, 4);
 
-  const khataFirst = !l.job && !l.booking;
   const sections: Record<string, React.ReactNode> = {
     brief: l.on('brief') && !empty && (
       <section key="brief" data-testid="brief" className="rounded-[28px] bg-fill px-6 pb-[18px] pt-6">
@@ -109,17 +108,6 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
           <button onClick={() => speak(b.speech ?? b.text, b.lang)} className="flex h-11 items-center gap-2 px-3 text-[15px] font-medium"><Icon name="listen" size={20} stroke={1.7} />Listen</button>
           {shop.profile?.phone && <button onClick={() => openWhatsApp(`${shop.profile?.name ?? 'Today'} – ${new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}\n${b.en}`, shop.profile?.phone)} className="flex h-11 items-center gap-2 whitespace-nowrap px-3 text-[15px] font-medium"><Icon name="bubble" size={20} stroke={1.7} />Send to my WhatsApp</button>}
         </div>
-      </section>
-    ),
-    stats: !empty && (
-      <section key="stats" className="grid grid-cols-3 gap-3">
-        {l.on('money') && <Stat label="came in today" value={formatINR(day.inToday)} onClick={() => go('money')} />}
-        {l.on('khata') && <Stat label="to collect" value={formatINR(day.toCollect)} onClick={() => go('collect')} />}
-        {l.booking ? <Stat label={`${l.booking.many.toLowerCase()} today`} value={`${day.bookings.filter((x) => x.status !== 'no_show').length}`} onClick={() => go('bookings')} />
-          : l.job ? <Stat label="ready to hand over" value={`${day.readyJobs.length}`} onClick={() => go('jobs')} />
-          : day.plans ? <Stat label={`${(l.plan?.many ?? 'plans').toLowerCase()} today`} value={`${day.plans.due}`} onClick={() => go('plans')} />
-          : l.plan ? <Stat label="deliveries done" value={`${day.deliveries.done}/${day.deliveries.due}`} onClick={() => go('plans')} />
-          : <Stat label="to-dos today" value={`${day.tasks}`} onClick={() => go('todo')} />}
       </section>
     ),
     next: (items.length > 0 || ready.length > 0) && (
@@ -139,35 +127,10 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
         )}
       </section>
     ),
-    plans: (day.plans || (l.plan && day.deliveries.due > 0)) && (
-      <section key="plans">
-        <h2 className="sec">{l.plan?.many ?? 'Plans'} today</h2>
-        <button onClick={() => go('plans')} className="row border-t">
-          <span className="flex-1 text-[17px]">{day.plans ? <><b className="tabular-nums">{day.plans.due}</b> {day.plans.unit}{day.plans.due === 1 ? '' : 's'} to send{day.plans.off ? <span className="text-muted"> · {day.plans.off} off today</span> : null}</> : <><b className="tabular-nums">{day.deliveries.done} of {day.deliveries.due}</b> done</>}</span>
-          <Icon name="chevron" size={20} className="text-muted rtl:-scale-x-100" />
-        </button>
-      </section>
-    ),
-    udhaar: l.on('khata') && owed.length > 0 && (
-      <section key="udhaar" data-testid="udhaar">
-        <div className="flex items-baseline justify-between">
-          <h2 className="sec">Udhaar</h2>
-          <span className="text-[15px] font-bold tabular-nums">{formatINR(day.toCollect)}</span>
-        </div>
-        <ul className="border-t border-line">
-          {owed.slice(0, 5).map((x) => (
-            <li key={x.customer.id}>
-              <button data-testid="udhaar-row" onClick={() => open(x.customer.id)} className="flex min-h-[52px] w-full items-center gap-3 border-b border-line py-2 text-start">
-                <span className="min-w-0 flex-1 truncate text-[16px]">{x.customer.name}</span>
-                <span className={`shrink-0 text-[13px] ${x.days >= 30 ? 'text-red-700' : 'text-muted'}`}>{x.days}d</span>
-                <span className={`w-[84px] shrink-0 text-end text-[16px] font-bold tabular-nums ${x.days >= 30 ? 'text-red-700' : ''}`}>{formatINR(x.owes)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button onClick={() => go('collect')} className="mt-1 flex min-h-[44px] items-center gap-1 text-[15px] font-medium">{owed.length > 5 ? `See all ${owed.length}` : 'Collect'}<Icon name="chevron" size={16} className="rtl:-scale-x-100" /></button>
-      </section>
-    ),
+    kitchen: shop.subscriptions.length > 0 && <KitchenCard key="kitchen" open={open} go={() => go('plans')} />,
+    udhaar: <DuesCard key="udhaar" open={open} all={() => go('collect')} />,
+    backlog: late.length > 0 && <div key="backlog" className="-mt-6"><Backlog rows={late} open={open} /></div>,
+    earnings: shop.subscriptions.length > 0 && <EarningsCard key="earnings" go={() => go('money')} />,
     soon: soon.length > 0 && (
       <section key="soon">
         <h2 className="sec">Coming up</h2>
@@ -203,7 +166,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
       </section>
     ),
   };
-  const order = khataFirst ? ['brief', 'stats', 'udhaar', 'plans', 'next', 'soon', 'needs'] : ['brief', 'stats', 'next', 'plans', 'udhaar', 'soon', 'needs'];
+  const order = ['kitchen', 'backlog', 'udhaar', 'earnings', 'needs', 'brief', 'next', 'soon'];
   const examples = examplesFor(shop.profile);
 
   return (
@@ -211,11 +174,11 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
       <section>
         <div className="text-[15px] text-muted">{date}</div>
         <h1 className="title mt-1">{empty ? 'Welcome' : greeting(new Date(now).getHours())}{first ? `, ${first}` : ''}</h1>
-        {empty && <p className="mt-3 text-[18px] leading-snug text-muted">I’m Zubaani, your shop helper. Tell me what happens and I keep the book, remind you, and tell you what’s next.</p>}
+        {empty && <p className="mt-3 text-[18px] leading-snug text-muted">I’m Zubaani. Tell me who wants a tiffin, who is away and who paid. I keep the count, the delivery list and the dues.</p>}
 
         <div data-testid="quick" className="mt-6 grid grid-cols-4 gap-2">
           {actions.map((x) => (
-            <button key={x.k} data-testid={`quick-${x.k}`} aria-pressed={action === x.k} onClick={() => setAction(action === x.k ? null : x.k)} className="flex flex-col items-center gap-2 text-center">
+            <button key={x.k} data-testid={`quick-${x.k}`} aria-pressed={action === x.k} onClick={() => (x.k === 'customer' ? (setAction(null), a.send('#in:start', 'app', undefined, 'tap')) : setAction(action === x.k ? null : x.k))} className="flex flex-col items-center gap-2 text-center">
               <span className={`grid h-14 w-14 place-items-center rounded-full transition-colors ${action === x.k ? 'bg-ink text-white' : 'bg-fill text-ink active:bg-fill2'}`}><Icon name={action === x.k ? 'close' : x.icon} size={22} /></span>
               <span className="text-[13px] font-medium leading-tight">{x.label}</span>
             </button>
@@ -234,7 +197,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
           <ul>
             {steps.map((x) => (
               <li key={x.key} className="border-b border-line last:border-0">
-                <button disabled={x.done} onClick={() => (x.act ? setAction(x.act) : x.go ? go(x.go) : undefined)} className="flex min-h-[56px] w-full items-center gap-3 text-start">
+                <button disabled={x.done} onClick={() => (x.act === 'customer' ? a.send('#in:start', 'app', undefined, 'tap') : x.act ? setAction(x.act) : x.go ? go(x.go) : undefined)} className="flex min-h-[56px] w-full items-center gap-3 text-start">
                   <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${x.done ? 'bg-ink text-white' : 'border-2 border-off'}`}>{x.done && <Icon name="tick" size={15} stroke={2.4} />}</span>
                   <span className={`min-w-0 flex-1 text-[16px] ${x.done ? 'text-muted line-through' : ''}`}>{x.label}</span>
                   {!x.done && (x.act || x.go) && <Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" />}
@@ -266,11 +229,10 @@ function QuickPanel({ action, close }: { action: Action; close: () => void }) {
   const a = useAssistantCtx();
   const [who, setWho] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [kind, setKind] = useState<'add_credit' | 'record_payment'>('add_credit');
+  const [kind, setKind] = useState<'add_credit' | 'record_payment'>('record_payment');
   const [todo, setTodo] = useState('');
   if (action === 'customer') return <><h3 className="mb-3 text-[18px] font-bold">New customer</h3><CustomerForm done={close} /></>;
-  if (action === 'order') return <><h3 className="mb-3 text-[18px] font-bold">New order</h3><JobForm done={close} /></>;
-  if (action === 'booking') return <><h3 className="mb-3 text-[18px] font-bold">New booking</h3><BookingForm day={startOf(Date.now())} done={close} /></>;
+  if (action === 'plan') return <><h3 className="mb-3 text-[18px] font-bold">New plan</h3><PlanForm done={close} /></>;
   if (action === 'todo') {
     const add = () => { const t = todo.trim(); if (!t) return; a.raw({ kind: 'todo', text: t.slice(0, 300), source: 'app' }); setTodo(''); close(); };
     return (
@@ -291,11 +253,11 @@ function QuickPanel({ action, close }: { action: Action; close: () => void }) {
       <EntryForm customerId={c.id} kind={kind} source="app" done={close} />
     </div>
   );
-  if (!shop.customers.length) return <><h3 className="mb-1 text-[18px] font-bold">Add the customer first</h3><p className="mb-3 text-[15px] text-muted">Then write their udhaar or payment.</p><CustomerForm done={() => undefined} /></>;
+  if (!shop.customers.length) return <><h3 className="mb-1 text-[18px] font-bold">Add the customer first</h3><p className="mb-3 text-[15px] text-muted">Then write their payment.</p><CustomerForm done={() => undefined} /></>;
   const list = shop.customers.filter((x) => matchesSearch(x.name.toLowerCase(), q)).slice(0, 6);
   return (
     <div>
-      <h3 className="mb-3 text-[18px] font-bold">Whose khata?</h3>
+      <h3 className="mb-3 text-[18px] font-bold">Who paid?</h3>
       <input data-testid="quick-who" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a name" className="field" />
       <ul className="mt-2">
         {list.map((x) => <li key={x.id}><button onClick={() => setWho(x.id)} className="flex min-h-[52px] w-full items-center gap-3 text-start text-[16px]"><Avatar name={x.name} size="h-9 w-9 text-[14px]" />{x.name}</button></li>)}

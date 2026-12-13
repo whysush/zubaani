@@ -56,11 +56,10 @@ export const TRADES: Trade[] = [
   },
   {
     id: 'tiffin', name: 'Tiffin / mess / home kitchen', short: 'Tiffin service', hi: 'Tiffin / mess', icon: 'tiffin',
-    person: ['Customer', 'Customers'], modules: ['today', 'plans', 'jobs', 'khata', 'todo', 'stock'],
+    person: ['Customer', 'Customers'], modules: ['today', 'plans', 'khata', 'todo'],
     plan: { one: 'Tiffin plan', many: 'Tiffin plans', unit: 'tiffin' },
-    job: { one: 'Bulk order', many: 'Bulk orders', stages: ['Ordered', 'Cooking', 'Ready', 'Delivered'], words: words('order party thali plate plates catering') },
-    services: [{ name: 'Lunch tiffin', price: 90 }, { name: 'Dinner tiffin', price: 90 }, { name: 'Thali', price: 120 }],
-    examples: ['Neha roz lunch tiffin 90 rupay', 'Priya kal tiffin nahi lenge', 'Farah 40 thali Sunday tak 4800 advance 2000', 'Meena ka mahine ka bill'],
+    services: [{ name: 'Lunch tiffin', price: 100 }, { name: 'Dinner tiffin', price: 110 }],
+    examples: ['Aaj kitne tiffin banane hain?', 'Neha kal se 5 din bahar hai, tiffin pause kar do', 'Rahul ko Monday se monthly lunch do, 100 rupees per meal', 'Neha ka tiffin deliver ho gaya', 'Aaj kitna kamaaya aur kitna pending hai?'],
     detect: words('tiffin mess dabba khana kitchen meals cook catering caterer lunch dinner'),
   },
   {

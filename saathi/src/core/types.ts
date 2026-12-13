@@ -12,6 +12,11 @@ export interface Customer {
   aliases: string[];    // nicknames the shop uses: "Verma ji", "607 wale"
   callName?: string;    // how read-backs address them ("Sharma ji")
   phone?: string;       // for WhatsApp: 10 digits, or with the country code
+  diet?: 'veg' | 'nonveg' | 'jain'; // what they eat
+  vegDays?: number[];  // a non-vegetarian who eats veg on these weekdays (0 = Sunday)
+  fastDays?: number[]; // upvaas
+  fastFood?: 'none' | 'fasting'; // on those days: no tiffin, or fasting food
+  prefs?: string[];     // how they like their food: "no onion", "less spicy"
   createdAt: number;
 }
 
@@ -114,11 +119,18 @@ export interface Subscription {
   start?: number;     // the first day; "every 2 days" counts from here
   done?: string[];    // days it was delivered: "2026-11-30"
   skipped?: string[]; // days it was due but not delivered
-  log?: { at: number; day: string; to: 'done' | 'skipped' | 'pending' }[]; // every tick and untick, so a correction keeps its history
+  log?: { at: number; day: string; to: 'done' | 'skipped' | 'pending' | 'prep' | 'ready' | 'out'; id?: string; from?: 'done' | 'skipped' | 'pending' | 'prep' | 'ready' | 'out' }[]; // every tick and untick, so a correction keeps its history
   rate?: number;      // rupees for one unit (one litre, one can); without it, the product's price
   billed?: Record<string, string>; // month ("2026-11") → the khata entry that billed it
   source?: Source;
   createdAt?: number;
+  meal?: 'breakfast' | 'lunch' | 'dinner'; // tiffin: which meal this plan is for
+  terms?: 'daily' | 'weekly' | 'monthly';  // tiffin: how often they settle their bill
+  until?: number;     // the last day of the plan, if it has one
+  once?: boolean;     // a single extra meal, not a regular plan
+  prep?: string[];  // tiffin: meals being cooked, by day
+  ready?: string[]; // tiffin: meals packed and waiting to go
+  out?: string[];     // days it left the kitchen and is on its way
   stopped?: boolean;  // ended for good (kept, so that it can be undone)
   change?: { id: string; at: number; before: Subscription | null }; // the last spoken change, for Undo
   pauses: { id: string; from: number; to: number; source: Source; createdAt?: number }[];

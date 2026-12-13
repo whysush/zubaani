@@ -93,7 +93,7 @@ test('server: survives bad requests and never leaves its folder', { skip: !exist
 });
 
 test('editing a customer keeps their entries, and old nicknames stop pointing at them', async () => {
-  store.reset();
+  store.importJson(JSON.stringify(seedData()));
   const { matchCustomer } = await import('../src/core/match');
   store.editCustomer('c2', { name: 'Ramesh Verma', flat: 'B-701', building: 'Sai Residency', place: undefined, landmark: undefined });
   let c = store.get().customers.find((x) => x.id === 'c2')!;

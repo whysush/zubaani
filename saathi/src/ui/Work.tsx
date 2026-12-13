@@ -10,9 +10,8 @@ import { formatINR } from '../core/numbers';
 import { newId } from '../core/ledger';
 import { matchCustomer } from '../core/match';
 import { openWhatsApp } from '../statement';
-import { DeliveriesView } from './Deliveries';
+import { OrdersView, PlanList } from './Tiffin';
 import { TodoTab } from './Todo';
-import { StockSection, FestivalSection } from './Stock';
 import { Icon } from './kit';
 
 export type WorkPart = Extract<Module, 'jobs' | 'bookings' | 'plans' | 'todo' | 'stock'>;
@@ -30,34 +29,29 @@ export function partLabel(profile: Parameters<typeof layoutOf>[0], p: WorkPart) 
 }
 
 export function WorkTab({ part, setPart, open }: { part: WorkPart; setPart: (p: WorkPart) => void; open: (id: string) => void }) {
-  const shop = useShop();
-  const parts = partsOf(shop.profile);
-  const cur = parts.includes(part) ? part : parts[0];
+  const [view, setView] = useState<'round' | 'plans'>('round');
   const [adding, setAdding] = useState(false);
-  const canAdd = cur === 'jobs' || cur === 'bookings';
+  const cur = part === 'todo' ? 'todo' : view;
   return (
     <div className="pb-8">
-      <div className="flex items-center justify-between gap-3 px-6 pt-5">
-        <h1 className="title">{partLabel(shop.profile, cur)}</h1>
-        {canAdd && <button data-testid={cur === 'jobs' ? 'add-job' : 'add-booking'} onClick={() => setAdding(!adding)} className="flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-fill2 px-4 text-[15px] font-medium"><Icon name={adding ? 'close' : 'plus'} size={18} />{adding ? 'Close' : 'New'}</button>}
+      <div className="flex min-h-[48px] items-center justify-between gap-3 px-6 pt-5">
+        <h1 className="title">{{ round: 'Orders', plans: 'Tiffin plans', todo: 'To-do' }[cur]}</h1>
+        {cur === 'plans' && <button data-testid="new-plan" onClick={() => setAdding(!adding)} className="flex h-12 shrink-0 items-center gap-1.5 rounded-full bg-fill2 px-4 text-[15px] font-medium"><Icon name={adding ? 'close' : 'plus'} size={18} />{adding ? 'Close' : 'New'}</button>}
       </div>
-      {parts.length > 1 && (
-        <div role="tablist" className="seg mx-6 mt-4">
-          {parts.map((p) => (
-            <button key={p} role="tab" data-part={p} aria-selected={cur === p} onClick={() => { setPart(p); setAdding(false); }} className="!px-1 !text-[14px]">{SHORT[p]}</button>
-          ))}
-        </div>
-      )}
+      <div role="tablist" className="seg mx-6 mt-4">
+        {([['round', 'Orders'], ['plans', 'Plans'], ['todo', 'To-do']] as const).map(([p, l]) => (
+          <button key={p} role="tab" data-part={p} aria-selected={cur === p} onClick={() => { setAdding(false); if (p === 'todo') setPart('todo'); else { setView(p); setPart('plans'); } }} className="!px-1 !text-[14px]">{l}</button>
+        ))}
+      </div>
       <div className="mt-6">
-        {cur === 'jobs' && <Jobs open={open} adding={adding} setAdding={setAdding} />}
-        {cur === 'bookings' && <Bookings open={open} adding={adding} setAdding={setAdding} />}
-        {cur === 'plans' && (shop.profile?.trade === 'kirana' || shop.profile?.trade === 'dairy' ? <div className="px-6"><DeliveriesView open={open} /></div> : <PlansView open={open} />)}
+        {cur === 'round' && <OrdersView open={open} />}
+        {cur === 'plans' && <PlanList open={open} adding={adding} setAdding={setAdding} />}
         {cur === 'todo' && <TodoTab />}
-        {cur === 'stock' && <div className="space-y-6 px-6"><StockSection /><FestivalSection /></div>}
       </div>
     </div>
   );
 }
+
 const SHORT: Record<WorkPart, string> = { jobs: 'Orders', bookings: 'Bookings', plans: 'Plans', todo: 'To-do', stock: 'Stock' };
 
 const DAY = 86400000;

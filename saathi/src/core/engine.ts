@@ -55,6 +55,8 @@ export interface Reply {
   openCollect?: boolean;   // show the list of people to collect from
   examples?: string[];
   tips?: string[];         // sentences to try, shown as a list
+  changes?: { label: string; from?: string; to: string }[]; // what else a yes will change ("Tomorrow's lunch: 7 → 6")
+  form?: import('./intake').Intake; // the new-customer form as filled so far, to show under the question
   hint?: string;           // a line under the card, not read aloud ("say what it was for: 100 doodh, 100 bread")
 }
 
@@ -69,7 +71,7 @@ export type Effect =
   | { type: 'alias'; customerId: string; alias: string } // a nickname the shopkeeper taught
   | { type: 'clear_done' }
   | { type: 'customer'; customer: Customer }
-  | { type: 'customer_info'; customerId: string; change: Partial<Pick<Customer, 'flat' | 'building' | 'place' | 'landmark' | 'phone'>> }
+  | { type: 'customer_info'; customerId: string; change: Partial<Pick<Customer, 'flat' | 'building' | 'place' | 'landmark' | 'phone' | 'prefs' | 'diet' | 'vegDays' | 'fastDays' | 'fastFood'>> }
   | { type: 'learn'; word: string; label: string; price?: number; productId?: string }
   | { type: 'reverse'; target: UndoTarget; source: Source }
   | { type: 'job'; job: Job }
@@ -78,9 +80,10 @@ export type Effect =
   | { type: 'booking_status'; id: string; status: Booking['status']; change: string; paid?: Booking['paid'] }
   | { type: 'income'; income: Income }
   | { type: 'job_cancel'; id: string; at: number }     // an order called off
+  | { type: 'meal'; subId: string; day: number; to: 'done' | 'skipped' | 'pending' | 'prep' | 'ready' | 'out'; id: string; at: number; source: Source } // one meal of one day: sent, delivered, missed (see tiffin.ts)
   | { type: 'booking_move'; id: string; at: number }; // an appointment moved to a new time
 
-export type UndoTarget = { kind: 'ledger' | 'task' | 'order' | 'pause' | 'subscription' | 'purchase' | 'job' | 'job_stage' | 'booking' | 'booking_status' | 'income'; id: string; desc: string };
+export type UndoTarget = { kind: 'ledger' | 'task' | 'order' | 'pause' | 'subscription' | 'purchase' | 'job' | 'job_stage' | 'booking' | 'booking_status' | 'income' | 'meal'; id: string; desc: string };
 
 interface Draft {
   p: Parsed;
@@ -137,6 +140,7 @@ export interface EngineState {
   missed?: string; // the last sentence that was not understood: it can still be saved as a to-do
   card?: Reply;   // the read-back waiting for a yes or no
   work?: import('./work').WorkPending; // an order or booking card waiting for an answer (see work.ts)
+  intake?: import('./intake').Intake; // a new customer being filled in, question by question (see intake.ts)
   prefix?: string; // a follow-up question was asked ("What is the order?"): the answer is read with this in front
 }
 

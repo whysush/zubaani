@@ -42,7 +42,7 @@ function rewrite(state: EngineState, text: string, ctx: WorkCtx, source: Source)
   return workStep({ ...state, work: undefined }, input, ctx) ?? step({ ...state, work: undefined }, input, ctx);
 }
 /** Ask for the missing part; the answer comes back with `prefix` in front. */
-function askFor(state: EngineState, prefix: string, en: string, hi: string): Result {
+export function askFor(state: EngineState, prefix: string, en: string, hi: string): Result {
   const r = done(state, say(state.lang, 'ask', en, hi));
   return { ...r, state: { ...r.state, prefix } };
 }
@@ -82,7 +82,7 @@ export function dashStep(state: EngineState, raw: string, ctx: WorkCtx, source: 
   }
   if (c && /\b(?:address|pata|addres|adress)\b|\bkahan (?:rehte|rehti|rahte|rahti)\b/.test(t)) {
     const m = t.match(/\b(?:address|pata|addres|adress)\b (?:hai |is |likho |save karo |:)?(.+?)(?: hai| likho| save karo| save| add karo| daalo)? $/);
-    const val = m?.[1]?.trim();
+    const val = m?.[1]?.trim().replace(/^(?:badlo|badal (?:do|dijiye)|change(?: karo| kar do)?(?: to)?|update(?: karo| kar do)?|naya|new|ab|now|to) /, '');
     if (val && /\d/.test(val) && !/\b(?:kya|batao|what)\b/.test(val)) {
       const [flat, ...more] = val.split(' ');
       const change = /\d/.test(flat) ? { flat: flat.toUpperCase(), building: more.length ? titleCase(more.join(' ')) : undefined } : { place: titleCase(val) };

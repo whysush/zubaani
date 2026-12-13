@@ -37,7 +37,7 @@ export function MoneyTab({ open, show = 'in' }: { open: (id: string) => void; sh
     const gone = new Set(shop.ledger.map((e) => e.reversesId).filter(Boolean));
     return [
       ...(shop.income ?? []).filter((x) => !x.cancelled).map((x) => ({ id: x.id, at: x.at, amount: x.amount, what: x.what, who: name(x.customerId), mode: x.mode, income: true })),
-      ...shop.ledger.filter((e) => (e.kind === 'payment' || e.kind === 'settlement') && !gone.has(e.id)).map((e) => ({ id: e.id, at: e.ts, amount: -e.delta, what: 'Khata payment', who: name(e.customerId), mode: e.mode, income: false })),
+      ...shop.ledger.filter((e) => (e.kind === 'payment' || e.kind === 'settlement') && !gone.has(e.id)).map((e) => ({ id: e.id, at: e.ts, amount: -e.delta, what: 'Payment', who: name(e.customerId), mode: e.mode, income: false })),
     ].sort((a, b) => b.at - a.at).slice(0, 8);
   }, [shop]);
 
@@ -54,8 +54,8 @@ export function MoneyTab({ open, show = 'in' }: { open: (id: string) => void; sh
         <section>
           <div className="text-[15px] text-muted">Came in today</div>
           <div data-testid="money-today" className="amount mt-1">{formatINR(m.total)}</div>
-          <div className="mt-2 text-[15px] text-muted">Cash {formatINR(m.cash)} · UPI {formatINR(m.upi)}{m.khataIn > 0 ? ` · incl. khata ${formatINR(m.khataIn)}` : ''}</div>
-          {m.given > 0 && <div className="text-[15px] text-muted">Udhaar given today: {formatINR(m.given)}</div>}
+          <div className="mt-2 text-[15px] text-muted">Cash {formatINR(m.cash)} · UPI {formatINR(m.upi)}{m.khataIn > 0 ? `` : ''}</div>
+          {m.given > 0 && <div className="text-[15px] text-muted">Meals delivered today: {formatINR(m.given)}</div>}
         </section>
 
         <section className="mt-8">
@@ -72,7 +72,7 @@ export function MoneyTab({ open, show = 'in' }: { open: (id: string) => void; sh
 
         <section className="mt-8">
           <h2 className="sec">Recent</h2>
-          {recent.length === 0 ? <div className="rounded-3xl bg-fill px-5 py-4 text-[15px] text-muted">Nothing yet. When work is paid for, or someone pays their khata, it shows here.</div> : (
+          {recent.length === 0 ? <div className="rounded-3xl bg-fill px-5 py-4 text-[15px] text-muted">Nothing yet. When someone pays, it shows here.</div> : (
             <ul>
               {recent.map((r) => (
                 <li key={r.id} data-testid="money-row" className="flex items-start gap-3 border-b border-line py-4 last:border-0">

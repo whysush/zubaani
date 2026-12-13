@@ -11,6 +11,7 @@ import { nextDue } from './core/todo';
 import { Task } from './core/types';
 import { normalizeName } from './core/match';
 import { isLang } from './core/lang/langs';
+import { applyMeal, mealOfEntry, mealStatus, undoMeal } from './core/tiffin';
 
 // Two books: the owner's own business, and a sample business to look around in.
 // They never touch each other; the toggle only chooses which one is open.
@@ -66,6 +67,9 @@ export function parseShop(raw: string): ShopData | null {
   } catch { return null; }
 }
 
+/** This app is for tiffin businesses. A book from another trade keeps every record; only the tiffin parts are shown. */
+const tiffinOnly = (d: ShopData): ShopData => (!d.profile || (d.profile.trade === 'tiffin' && !d.profile.features && !d.profile.stages) ? d : { ...d, profile: { ...d.profile, trade: 'tiffin', features: undefined, stages: undefined } });
+
 let saveFailed = false;
 let lastRaw: string | null = null;
 function load(): ShopData {
@@ -73,7 +77,8 @@ function load(): ShopData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = parseShop(raw);
-      if (d) { lastRaw = raw; return d; }
+      if (d && mode === 'sample' && d.profile?.trade !== 'tiffin') return emptyShop(d.settings); // an old sample of another trade: a new sample takes its place
+      if (d) { lastRaw = raw; return tiffinOnly(d); }
       // never overwrite a book we could not read: keep it aside
       localStorage.setItem(`${KEY}:unreadable:${Date.now()}`, raw);
     }
@@ -100,7 +105,7 @@ function sync() {
     const raw = localStorage.getItem(KEY);
     if (raw === lastRaw || !raw || saveFailed) return;
     const d = parseShop(raw);
-    if (d) { state = d; lastRaw = raw; listeners.forEach((l) => l()); }
+    if (d) { state = tiffinOnly(d); lastRaw = raw; listeners.forEach((l) => l()); }
   } catch { /* storage not available */ }
 }
 
@@ -131,14 +136,14 @@ export const store = {
   /** Open the sample book of the current trade (never touches the owner's own book). */
   reset: () => {
     if (DELIVERED) return;
-    const t = state.profile?.trade ?? 'kirana'; switchTo('sample'); set(logged(demoShop(t, state.settings), 'demo_reset', t)); },
+    const t: TradeId = 'tiffin'; switchTo('sample'); set(logged(demoShop(t, state.settings), 'demo_reset', t)); },
   mode: () => mode,
-  /** Switch between the owner's business and the sample. A sample opens with the salon if empty. */
+  /** Switch between the owner's business and the sample. The first time, the sample is made. */
   setMode(m: Mode) {
     if (DELIVERED && m === 'sample') return;
     if (m === mode) return;
     switchTo(m);
-    if (m === 'sample' && !state.profile?.setUp) set(logged(demoShop('salon', state.settings), 'demo_reset', 'salon'));
+    if (m === 'sample' && !state.profile?.setUp) set(logged(demoShop('tiffin', state.settings), 'demo_reset', 'tiffin'));
     else listeners.forEach((l) => l());
   },
   startEmpty: () => set(logged({ ...emptyShop(state.settings), profile: state.profile }, 'start_empty')),
@@ -147,16 +152,16 @@ export const store = {
     if (DELIVERED) return;
     switchTo('sample'); set(logged(demoShop(trade, state.settings), 'demo_reset', trade)); },
   /** Name and trade. Switching trade keeps every customer, entry, order and booking. */
-  setProfile(p: Partial<Profile>) { sync(); set(logged({ ...state, profile: { trade: 'other', setUp: false, ...state.profile, ...p } }, 'settings', `business: ${p.trade ?? ''} ${p.name ?? ''}`.trim())); },
+  setProfile(p: Partial<Profile>) { sync(); set(logged({ ...state, profile: { setUp: false, ...state.profile, ...p, trade: 'tiffin' } }, 'settings', `business: ${p.trade ?? ''} ${p.name ?? ''}`.trim())); },
   saveFailed: () => saveFailed,
   exportJson: () => JSON.stringify(state, null, 1),
   importJson(raw: string): boolean {
     const d = parseShop(raw);
-    if (d) set(logged(d, 'restore'));
+    if (d) set(logged(tiffinOnly(d), 'restore'));
     return !!d;
   },
   /** Change a customer's name or address. Their entries stay with them (they are kept by id). */
-  editCustomer(id: string, to: Pick<ShopData['customers'][number], 'name' | 'flat' | 'building' | 'place' | 'landmark'>) {
+  editCustomer(id: string, to: Pick<ShopData['customers'][number], 'name' | 'flat' | 'building' | 'place' | 'landmark' | 'prefs'> & Partial<Pick<ShopData['customers'][number], 'diet' | 'vegDays' | 'fastDays' | 'fastFood'>>) {
     sync();
     set({ ...state, customers: state.customers.map((c) => (c.id === id ? renamed(c, to) : c)) });
   },
@@ -260,6 +265,7 @@ function kindOf(s: ShopData, id: string): UndoTarget['kind'] {
   if (s.bookings?.some((x) => x.id === id)) return 'booking';
   if (s.bookings?.some((x) => x.change?.id === id)) return 'booking_status';
   if (s.income?.some((x) => x.id === id)) return 'income';
+  if (s.subscriptions.some((x) => x.log?.some((l) => l.id === id))) return 'meal';
   return 'pause';
 }
 
@@ -278,6 +284,7 @@ export function applyOne(s: ShopData, e: Effect): ShopData {
       return { ...s, subscriptions: s.subscriptions.map((x) => (x.id === e.subscriptionId ? { ...x, pauses: [...x.pauses, e.pause] } : x)) };
     case 'subscription':
       return { ...s, subscriptions: s.subscriptions.some((x) => x.id === e.next.id) ? s.subscriptions.map((x) => (x.id === e.next.id ? e.next : x)) : [...s.subscriptions, e.next] };
+    case 'meal': return applyMeal(s, e);
     case 'purchase': return { ...s, purchases: [...(s.purchases ?? []), e.purchase] };
     case 'customer_info': {
       const c = s.customers.find((x) => x.id === e.customerId);
@@ -330,10 +337,14 @@ function reverse(s: ShopData, t: UndoTarget, source: Source): ShopData {
   if (t.kind === 'ledger') {
     const entry = s.ledger.find((x) => x.id === t.id);
     if (!entry || isReversed(s.ledger, entry.id) || entry.kind === 'reversal') return s;
+    // the charge of a delivered meal: the meal was not delivered after all
+    const meal = mealOfEntry(entry), plan = meal && s.subscriptions.find((x) => x.id === meal.subId);
+    if (meal && plan && mealStatus(plan, meal.day) === 'done') return applyMeal(s, { ...meal, to: 'pending', id: newId('m'), at: Date.now(), source });
     // the money was not collected after all: put its to-do back
     const tasks = entry.todoId ? s.tasks.map((x): Task => (x.id === entry.todoId && x.status === 'done' ? { ...x, status: 'open', doneAt: undefined } : x)) : s.tasks;
     return { ...s, tasks, ledger: [...s.ledger, reversalFor(entry, source)] };
   }
+  if (t.kind === 'meal') return undoMeal(s, t.id, source);
   if (t.kind === 'task') return { ...s, tasks: s.tasks.map((x) => (x.id === t.id ? { ...x, status: 'cancelled' } : x)) };
   if (t.kind === 'purchase') return { ...s, purchases: (s.purchases ?? []).map((x) => (x.id === t.id ? { ...x, cancelled: true } : x)) };
   if (t.kind === 'order') return { ...s, orders: s.orders.map((x) => (x.id === t.id ? { ...x, status: 'cancelled' } : x)) };
