@@ -111,6 +111,7 @@ export function MicButton({ size = 52, source, pill = false }: { size?: number; 
     return () => events.forEach((e) => window.removeEventListener(e, up));
   }, [letGo]);
   const begin = () => { stopSpeaking(); a.mic.start(); };
+  if (a.reply?.form?.at === 'phone') return null; // a phone number is typed: ten digits are too easily misheard
   return (
     <button
       type="button"

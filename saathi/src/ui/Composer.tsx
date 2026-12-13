@@ -43,6 +43,7 @@ export function Composer({ source = 'app' }: { source?: Source }) {
   // On a phone the dock is one big "Hold to speak" button; the keyboard button opens the text box.
   const [typing, setTyping] = useState(false);
   const hint = yesNo && (listening || a.reply) ? 'Say “haan” or “nahi”, or tap' : dictated && shop.settings.autoSendFlow ? 'Sending…' : `Speak or type: “${examplesFor(shop.profile)[0]}”`;
+  if (a.reply?.form?.at === 'phone') return null; // typed in the form's own box
   if (!typing) {
     return (
       <div data-testid="composer" className="flex gap-2.5 px-5 pb-3">

@@ -34,7 +34,7 @@ const ASK: Record<Exclude<Step, 'check'>, (n: string) => [string, string]> = {
   start: () => ['Starting when?', 'Kab se shuru karna hai?'],
   price: () => ['What does each meal cost?', 'Ek ek tiffin kitne ka?'],
   address: (n) => [`Where does ${n} live?`, `${n} ka address kya hai?`],
-  phone: (n) => [`What is ${n}’s phone number?`, `${n} ka phone number kya hai?`],
+  phone: (n) => [`Type ${n}’s phone number.`, `${n} ka phone number type karein.`],
 };
 const needs = (d: IntakeDraft, s: Step): boolean =>
   s === 'name' ? !d.name : s === 'diet' ? !d.diet : s === 'special' ? !d.vegDays && !d.fastDays : s === 'fastFood' ? !!d.fastDays?.length && !d.fastFood : s === 'meals' ? !d.meals?.length
