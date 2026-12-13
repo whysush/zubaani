@@ -7,7 +7,7 @@ import { newId } from '../core/ledger';
 import { formatINR } from '../core/numbers';
 import { placeText } from '../core/place';
 import { pausedOn } from '../core/deliveries';
-import { tradeOf } from '../core/trades';
+import { menuRates } from '../core/menu';
 import { planLine } from '../core/tiffinTalk';
 import { dietOn, dietSplit, dietText } from '../core/diet';
 import { upiLink, validUpiId } from '../core/khata';
@@ -21,7 +21,7 @@ const save = (effects: Effect[]) => store.apply(effects);
 const iso = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fromIso = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
 const first = (c: Customer) => c.name.split(' ')[0];
-const usual = (shop: ShopData, m: Meal) => (shop.profile?.services?.length ? shop.profile.services : tradeOf('tiffin').services).find((x) => x.name.toLowerCase().includes(m))?.price ?? 100;
+const usual = (shop: ShopData, m: Meal, diet?: Customer['diet']) => menuRates(shop.profile, diet, [m]).rates[m] ?? '';
 const setPlan = (s: Subscription, next: Partial<Subscription>): Effect => ({ type: 'subscription', next: { ...s, ...next, change: { id: newId('u'), at: Date.now(), before: s } } });
 
 const Seg = <T extends string>({ value, set, items, testid }: { value: T; set: (v: T) => void; items: [T, string][]; testid?: string }) => (
@@ -225,9 +225,9 @@ const Lab = ({ text, children }: { text: string; children: React.ReactNode }) =>
 export function PlanForm({ customer, plan, done }: { customer?: Customer; plan?: Subscription; done: () => void }) {
   const shop = useShop(), tomorrow = addDays(Date.now(), 1);
   const [name, setName] = useState(customer?.name ?? ''), [meal, setMeal] = useState<'lunch' | 'dinner' | 'both'>(plan ? (mealOf(plan) === 'dinner' ? 'dinner' : 'lunch') : 'lunch');
-  const [lunch, setLunch] = useState(String(plan?.rate ?? usual(shop, 'lunch'))), [dinner, setDinner] = useState(String(plan?.rate ?? usual(shop, 'dinner')));
+  const [lunch, setLunch] = useState(String(plan?.rate ?? usual(shop, 'lunch', customer?.diet))), [dinner, setDinner] = useState(String(plan?.rate ?? usual(shop, 'dinner', customer?.diet)));
   const [days, setDays] = useState(plan?.repeat === 'weekly' && plan.days ? (DAYSETS.find((d) => d[2]?.join() === [...plan.days!].sort().join())?.[0] ?? 'own') : 'all');
-  const [start, setStart] = useState(iso(plan?.start ?? tomorrow)), [until, setUntil] = useState(plan?.until ? iso(plan.until) : ''), [qty, setQty] = useState(String(plan ? qtyOf(plan) : 1)), [terms, setTerms] = useState<'daily' | 'weekly' | 'monthly'>(plan?.terms ?? 'monthly');
+  const [start, setStart] = useState(iso(plan?.start ?? tomorrow)), [until, setUntil] = useState(plan?.until ? iso(plan.until) : ''), [qty, setQty] = useState(String(plan ? qtyOf(plan) : 1)), terms = plan?.terms ?? 'monthly' as const;
   const known = customer ?? shop.customers.find((c) => c.name.toLowerCase() === name.trim().toLowerCase()), want: Meal[] = meal === 'both' ? ['lunch', 'dinner'] : [meal];
   const clash = !plan && known && shop.subscriptions.find((s) => s.customerId === known.id && !s.once && want.includes(mealOf(s)) && planState(s, Date.now()) !== 'ended');
   const rate = (m: Meal) => Number(m === 'dinner' ? dinner : lunch), n = Number(qty);
@@ -256,7 +256,6 @@ export function PlanForm({ customer, plan, done }: { customer?: Customer; plan?:
         <Lab text="Starts"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="field" /></Lab>
         <Lab text="Ends (optional)"><input type="date" value={until} min={start} onChange={(e) => setUntil(e.target.value)} className="field" /></Lab>
       </div>
-      <div><span className="mb-1 block text-sm font-medium text-muted">They pay</span><Seg value={terms} set={setTerms} items={[['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']]} /></div>
       {clash && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{known!.name} already has a {mealOf(clash)} plan. Open their page to change it.</div>}
       <p className="text-[14px] text-muted">Each meal is charged when it is delivered. Days off and missed meals are free.</p>
       <div className="grid grid-cols-2 gap-2"><button type="button" onClick={done} className="btn-line">Close</button><button data-testid="plan-save" disabled={!ok} className="btn-main">{plan ? 'Save' : 'Start plan'}</button></div>

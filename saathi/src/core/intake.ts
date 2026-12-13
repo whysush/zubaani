@@ -9,7 +9,9 @@ import { normalizeName } from './match';
 import { formatINR } from './numbers';
 import { titleCase } from './text';
 import { addDays, dateText, dayStart, daysText, itemFor, Meal, MEALS, MEAL_NAME } from './tiffin';
-import { countChanges, listPrice, MEAL_WORDS, plain, planDays, priceIn, TRADE_WORD, WEEKDAYS, whenIn, EVERYDAY } from './tiffinTalk';
+import { asDays, asMeals } from './tiffinWords';
+import { menuRates } from './menu';
+import { countChanges, mealPrices, MEAL_WORDS, plain, planDays, priceIn, TRADE_WORD, WEEKDAYS, whenIn, EVERYDAY } from './tiffinTalk';
 import { Customer, Source } from './types';
 import { done, say, WorkCtx, yesNo } from './work';
 
@@ -20,7 +22,7 @@ export interface IntakeDraft {
   meals?: Meal[]; days?: number[]; start?: number; until?: number; qty?: number; rates?: Partial<Record<Meal, number>>; terms?: 'daily' | 'weekly' | 'monthly';
 }
 export interface Intake { at: Step; d: IntakeDraft; asked: Step[]; back?: boolean }
-export const STEPS: Step[] = ['name', 'diet', 'special', 'fastFood', 'meals', 'days', 'start', 'price', 'address', 'phone', 'check'];
+export const STEPS: Step[] = ['name', 'diet', 'special', 'fastFood', 'meals', 'days', 'start', 'address', 'phone', 'price', 'check'];
 
 const ASK: Record<Exclude<Step, 'check'>, (n: string) => [string, string]> = {
   name: () => ['What is the customer’s name?', 'Customer ka naam kya hai?'],
@@ -30,13 +32,13 @@ const ASK: Record<Exclude<Step, 'check'>, (n: string) => [string, string]> = {
   meals: (n) => [`Which meals does ${n} need?`, `${n} ko kaun kaun sa khana chahiye?`],
   days: () => ['On which days?', 'Kaun kaun se din?'],
   start: () => ['Starting when?', 'Kab se shuru karna hai?'],
-  price: () => ['What is the price, and how will they pay?', 'Ek tiffin kitne ka, aur paise kab denge?'],
+  price: () => ['What does each meal cost?', 'Ek ek tiffin kitne ka?'],
   address: (n) => [`Where does ${n} live?`, `${n} ka address kya hai?`],
   phone: (n) => [`What is ${n}’s phone number?`, `${n} ka phone number kya hai?`],
 };
 const needs = (d: IntakeDraft, s: Step): boolean =>
   s === 'name' ? !d.name : s === 'diet' ? !d.diet : s === 'special' ? !d.vegDays && !d.fastDays : s === 'fastFood' ? !!d.fastDays?.length && !d.fastFood : s === 'meals' ? !d.meals?.length
-    : s === 'days' ? !d.days : s === 'start' ? !d.start : s === 'price' ? !d.meals?.every((m) => d.rates?.[m]) || !d.terms : s === 'address' ? !d.flat && !d.building : s === 'phone' ? !d.phone : true;
+    : s === 'days' ? !d.days : s === 'start' ? !d.start : s === 'price' ? false /* from the meal plans: asked only when no plan has the meal, see show() */ : s === 'address' ? !d.flat && !d.building : s === 'phone' ? !d.phone : true;
 /** Enough to save: a name and a meal. */
 export const enough = (d: IntakeDraft) => !!d.name && !!d.meals?.length;
 
@@ -60,18 +62,34 @@ export function specialDays(t: string): { veg?: number[]; fast?: number[] } {
 export function dietIn(t: string): Customer['diet'] {
   return JAIN.test(t) ? 'jain' : NONVEG.test(t) && !/\b(?:non ?veg|nonveg) (?:nahi|nahin|mat)\b/.test(t) ? 'nonveg' : VEG.test(t) || NONVEG.test(t) ? 'veg' : undefined;
 }
-function mealsIn(t: string): Meal[] | undefined {
-  if (/\b(?:tino|tinon|3|three|all) ?(?:time|meals?|khana|waqt)?\b/.test(t) && !/\d\d/.test(t)) return [...MEALS];
-  const m = MEALS.filter((x) => MEAL_WORDS[x].test(t));
-  return m.length ? m : /\b(?:dono|both|do time|2 time)\b/.test(t) ? ['lunch', 'dinner'] : undefined;
+// made on first use: this file and tiffinTalk load each other
+let refused: RegExp[] | undefined;
+const without = () => { if (refused) return refused; const MEAL = MEALS.map((m) => MEAL_WORDS[m].source).join('|'), LINK = '(?: (?:ka|ki|ke|khana|aur|and|or|ya|bhi))*';
+return (refused = [new RegExp(`(?:(?:${MEAL})${LINK} )+(?:nahi|nahin|mat|chhod\\w*|chod\\w*|ke bina|ke siva\\w*|band)\\b`), new RegExp(`\\b(?:no|not|without|except|bina) (?:${MEAL})`)]); };
+/** The meals of a plan. `asked`: the question was "which meals?", so half-heard words count too. `have` is what is already noted. */
+function mealsIn(said: string, asked = false, have: Meal[] = []): Meal[] | undefined {
+  let t = asked ? asMeals(said) : said; const out: Meal[] = [], named = (x: string) => MEALS.filter((m) => MEAL_WORDS[m].test(x));
+  // "breakfast nahi, lunch aur dinner": the first is not wanted
+  for (const re of without()) { const w = re.exec(t); if (!w) continue;
+    const all = named(w[0]), rest = t.replace(w[0], ' ');
+    // "lunch aur dinner breakfast nahi" (no comma is heard): if nothing would be left, only the last one is refused
+    if (all.length > 1 && !named(rest).length) { const last = all.map((m) => ({ m, at: w[0].search(MEAL_WORDS[m]) })).sort((a, b) => b.at - a.at)[0]; out.push(last.m); t = t.slice(0, w.index + last.at) + t.slice(w.index + w[0].length); } else { out.push(...all); t = rest; }
+  }
+  const left = (m: Meal[]) => { const x = m.filter((y) => !out.includes(y)); return x.length ? x : undefined; };
+  if (/\b(?:tino|tinon|3|three|all) ?(?:time|meals?|khana|waqt)?\b(?! (?:days|seven|week))/.test(t) && !/\d\d/.test(t)) return left([...MEALS]);
+  const m = named(t); if (m.length) return m;
+  if (/\b(?:dono|donon|both|do time|2 time|2)\b/.test(t) && (asked || !/\b2\b(?! time)/.test(t))) return ['lunch', 'dinner'];
+  if (asked && /^ (?:(?:haan|ji) )?(?:sab|sabhi|sare|sab kuch|everything)(?: (?:chahiye|dena|de do|hai|khana|time|ke sab|meals?))* $/.test(t)) return [...MEALS];
+  return out.length && have.length ? left(have) : out.length === 1 && out[0] === 'breakfast' ? ['lunch', 'dinner'] : undefined;
 }
-function weekIn(t: string): number[] | undefined {
+function weekIn(said: string): number[] | undefined {
+  const t = asDays(said);
   const named = WEEKDAYS.filter(([re]) => re.test(t)).map(([, d]) => d);
   if (/\b(?:chhod\w*|chod\w*|except|siva\w*|nahi|nahin|not|but)\b/.test(t) && named.length) return [0, 1, 2, 3, 4, 5, 6].filter((d) => !named.includes(d));
   const range = planDays(t); if (range) return range;
   if (named.length) return named;
   if (/\b(?:weekend)\b/.test(t)) return [6, 0];
-  return /\b(?:roz\w*|daily|every ?day|all|sab|sare|saton|7|seven|har (?:din|roz)|pura (?:hafta|week))\b/.test(t) ? [0, 1, 2, 3, 4, 5, 6] : undefined;
+  return /\b(?:roz\w*|daily|every ?day|all|sab|sabhi|sare|saton|7|seven|har (?:din|roz)|pura (?:hafta|week))\b/.test(t) ? [0, 1, 2, 3, 4, 5, 6] : undefined;
 }
 export function addressIn(text: string): Pick<IntakeDraft, 'flat' | 'building' | 'landmark'> {
   let s = figures(text).replace(/[,;।]/g, ' ').replace(/\b(?:unka|uska|unki|address|pata|likho|likh do|hai|hain|rehte|rehti|rehta|rahte|rahti|rahta|is|lives?|at|mein|me|ghar ka)\b/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -82,12 +100,9 @@ export function addressIn(text: string): Pick<IntakeDraft, 'flat' | 'building' |
   if (flat) s = `${s.slice(0, flat.index)} ${s.slice(flat.index + flat[0].length)}`.replace(/\s+/g, ' ').trim();
   return { flat: flat?.[1].toUpperCase().replace(/^([A-Z]+)[ -]?(\d)/, '$1-$2'), building: s ? titleCase(s) : undefined, landmark };
 }
-const PAIRS = /\b(lunch|din+er|breakfast|nashta) (?:ka |ke |is |at |rs |for )?(\d{2,4})\b|\b(\d{2,4}) (?:rup\w* |rs )?(?:ka |for |per )?(lunch|din+er|breakfast|nashta)\b/g;
 function ratesIn(t: string, meals: Meal[]): IntakeDraft['rates'] {
-  const out: IntakeDraft['rates'] = {}, pairs = [...t.matchAll(PAIRS)];
-  if (pairs.length > 1) for (const m of pairs) { const w = m[1] ?? m[4], meal: Meal = /^l/.test(w) ? 'lunch' : /^d/.test(w) ? 'dinner' : 'breakfast'; out[meal] = +(m[2] ?? m[3]); }
-  else { const p = priceIn(t); if (p) for (const m of meals) out[m] = p.month ? Math.round(p.rate / 30) : p.rate; }
-  return Object.keys(out).length ? out : undefined;
+  const each = mealPrices(t, meals); if (each) return each;
+  const p = priceIn(t); return p && meals.length ? Object.fromEntries(meals.map((m) => [m, p.month ? Math.round(p.rate / 30) : p.rate])) : undefined;
 }
 const termsIn = (t: string) => (/\b(?:mahin\w*|month\w*)\b/.test(t) ? 'monthly' as const : /\b(?:haft\w*|week\w*)\b/.test(t) ? 'weekly' as const : /\b(?:roz\w*|daily|har din|every day)\b/.test(t) ? 'daily' as const : undefined);
 const nameFrom = (text: string) => {
@@ -118,7 +133,10 @@ function learn(d: IntakeDraft, at: Step, text: string, ctx: WorkCtx, now: number
   else if (at !== 'fastFood' && !(at === 'name' && surname(text))) put({ diet: dietIn(t) });
   if (at === 'fastFood' || (next.fastDays?.length && !next.fastFood)) put({ fastFood: FASTFOOD.test(t) || (at === 'fastFood' && /\b(?:upvas|vrat|khana|food|haan|han|yes|bhej\w*)\b/.test(t) && !NOFOOD.test(t)) ? 'fasting' : NOFOOD.test(t) || (at === 'fastFood' && /\b(?:nahi|no|none|band)\b/.test(t)) ? 'none' : undefined });
   if (at === 'name' && next.name && !MEALS.some((m) => MEAL_WORDS[m].test(t))) return got ? next : null;
-  if (at !== 'price') put({ meals: mealsIn(t) });
+  // ("teen" in an answer about days is no word about meals)
+  // "lunch ka 90 kar do" on the last look is about its price, not about which meals
+  const asPrice = at === 'check' && !!priceIn(t) && !!d.meals?.length && MEALS.every((m) => !MEAL_WORDS[m].test(t) || d.meals!.includes(m));
+  if (at !== 'price' && !asPrice && (at !== 'days' || MEALS.some((m) => MEAL_WORDS[m].test(t)))) put({ meals: mealsIn(t, at === 'meals', next.meals) });
   if (at === 'days' || (!sp.veg && !sp.fast && at !== 'start' && at !== 'special' && at !== 'price' && planDays(t))) put({ days: weekIn(t) });
   // "har din chahiye khana" answers "which days?", whenever it is said (with the price, "roz" is how they pay)
   if (at !== 'price' && at !== 'special' && at !== 'name' && !next.days && !planDays(t) && EVERYDAY.test(t) && !/\b(?:nahi|nahin|no|not|mat)\b/.test(t)) put({ days: [0, 1, 2, 3, 4, 5, 6] });
@@ -131,7 +149,9 @@ function learn(d: IntakeDraft, at: Step, text: string, ctx: WorkCtx, now: number
 
 // ---------------------------------------------------------------- the steps
 
-const usualRates = (d: IntakeDraft, ctx: WorkCtx) => Object.fromEntries((d.meals ?? []).map((m) => [m, d.rates?.[m] ?? listPrice(ctx, m) ?? Object.values(d.rates ?? {})[0] ?? (m === 'breakfast' ? 50 : 100)])) as Record<Meal, number>;
+/** The price of each meal: what was said for this customer, else the owner's meal plan. A meal without one is not there. */
+const usualRates = (d: IntakeDraft, ctx: WorkCtx) => { const menu = menuRates(ctx.profile, d.diet, d.meals ?? []).rates; return Object.fromEntries((d.meals ?? []).map((m) => [m, d.rates?.[m] ?? menu[m]]).filter(([, r]) => r)) as Partial<Record<Meal, number>>; };
+const unpriced = (d: IntakeDraft, ctx: WorkCtx) => { const r = usualRates(d, ctx); return !!d.meals?.some((m) => !r[m]); };
 
 function effectsOf(d: IntakeDraft, ctx: WorkCtx, now: number, source: Source): { effects: Effect[]; ids: string[] } {
   const id = newId('c'), eats = { diet: d.diet, vegDays: d.diet === 'nonveg' && d.vegDays?.length ? d.vegDays : undefined, fastDays: d.fastDays?.length ? d.fastDays : undefined, fastFood: d.fastDays?.length ? d.fastFood ?? 'none' as const : undefined };
@@ -147,12 +167,13 @@ export function shown(d: IntakeDraft, ctx?: WorkCtx): { step: Step; label: strin
   return ([
     ['name', 'Name', d.name], ['diet', 'Food', d.diet && dietText({ diet: d.diet })], ['special', 'Special days', d.vegDays || d.fastDays ? dietText({ diet: d.diet === 'nonveg' ? 'nonveg' : undefined, vegDays: d.vegDays, fastDays: d.fastDays, fastFood: d.fastFood }).replace(/^Non-veg(?: · )?/, '') || 'None' : undefined],
     ['meals', 'Meals', d.meals?.map((m) => MEAL_NAME[m]).join(', ')], ['days', 'Days', d.days && ((x) => (!x || x.length === 7 ? 'Every day' : daysText(x)))(daysFor(d.days, d))], ['start', 'Starts', d.start && dateText(d.start)],
-    ['price', 'Price', d.meals?.length && (ctx || d.rates) ? `${d.meals.map((m) => `${d.meals!.length > 1 ? `${MEAL_NAME[m]} ` : ''}${formatINR((rates as Record<string, number>)[m] ?? 0)}`).join(', ')}${d.terms ? `, pays ${d.terms}` : ' a meal'}` : undefined],
+    ['price', 'Price', d.meals?.length && (ctx || d.rates) ? `${d.meals.map((m) => `${d.meals!.length > 1 ? `${MEAL_NAME[m]} ` : ''}${(rates as Record<string, number>)[m] ? formatINR((rates as Record<string, number>)[m]) : 'not set'}`).join(', ')}${d.meals.length > 1 ? '' : ' a meal'}` : undefined],
     ['address', 'Address', [d.flat, d.building, d.landmark && d.landmark !== d.building ? `near ${d.landmark}` : ''].filter(Boolean).join(', ')], ['phone', 'Phone', d.phone],
   ] as [Step, string, string | undefined][]).filter((x) => x[2]).map(([step, label, value]) => ({ step, label, value: value! }));
 }
 
 function show(state: EngineState, x: Intake, ctx: WorkCtx, source: Source, now: number, sorry?: [string, string]): Result {
+  if (x.at === 'check' && unpriced(x.d, ctx)) x = { ...x, at: 'price' };
   const lang = state.lang, n = x.d.name?.split(' ')[0] ?? '';
   const base: EngineState = { ...state, phase: { k: 'idle' }, queue: [], prefix: undefined, work: undefined, intake: x };
   if (x.at === 'check') {

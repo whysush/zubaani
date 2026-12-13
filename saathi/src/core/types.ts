@@ -224,6 +224,7 @@ export interface Profile {
   trade: import('./trades').TradeId;
   name?: string;          // "Riya Beauty Parlour"
   services?: import('./trades').Service[]; // the business's own price list (else the trade's)
+  menu?: import('./menu').MenuPlan[]; // tiffin: the meal plans and their prices
   setUp: boolean;         // the first-run screen was finished
   owner?: string;         // the owner's own name, for the greeting
   description?: string;   // what the business does, in the owner's words

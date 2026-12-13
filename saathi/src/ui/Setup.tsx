@@ -1,7 +1,8 @@
 // First run: who you are, what a meal costs, how you get paid. Everything can be changed in Settings.
 import { useState } from 'react';
 import { DELIVERED, store, useShop } from '../store';
-import { Service, tradeOf } from '../core/trades';
+import { EXAMPLE_MENU, MenuPlan } from '../core/menu';
+import { MealPlans } from './MealPlans';
 import { LANGS, Lang } from '../core/lang/langs';
 import { validUpiId } from '../core/khata';
 import { waNumber } from '../statement';
@@ -13,7 +14,7 @@ export function Setup() {
   const shop = useShop();
   const [step, setStep] = useState<Step>('welcome');
   const [v, setV] = useState({ owner: '', name: '', upi: shop.settings.upiId ?? '', phone: '' });
-  const [services, setServices] = useState<Service[]>(tradeOf('tiffin').services);
+  const [menu, setMenu] = useState<MenuPlan[]>(EXAMPLE_MENU);
   const lang = shop.settings.lang;
   const setLang = (l: Lang) => store.update((s) => ({ ...s, settings: { ...s.settings, lang: l } }));
   const upiOk = !v.upi.trim() || validUpiId(v.upi.trim());
@@ -23,7 +24,7 @@ export function Setup() {
 
   const finish = () => {
     store.update((s) => ({ ...s, settings: { ...s.settings, upiId: v.upi.trim() || s.settings.upiId, shopName: v.name.trim() || s.settings.shopName } }));
-    store.setProfile({ trade: 'tiffin', name: v.name.trim() || undefined, owner: v.owner.trim() || undefined, phone: v.phone.trim() || undefined, services, features: undefined, stages: undefined, setUp: true });
+    store.setProfile({ trade: 'tiffin', name: v.name.trim() || undefined, owner: v.owner.trim() || undefined, phone: v.phone.trim() || undefined, menu, features: undefined, stages: undefined, setUp: true });
   };
 
   if (step === 'welcome') return (
@@ -46,7 +47,7 @@ export function Setup() {
     </Page>
   );
 
-  const titles = ['About you', 'Your usual prices', 'Payments and WhatsApp'];
+  const titles = ['About you', 'Meal plans and prices', 'Payments and WhatsApp'];
   const subs = ['Aapke baare mein', 'Ek tiffin kitne ka? You can give any customer a different price.', 'Both are optional. You can skip.'];
   const big = LANGS.filter((l) => l.code === 'en' || l.code === 'hi').sort((x) => (x.code === 'en' ? -1 : 1));
   const rest = LANGS.filter((l) => l.code !== 'en' && l.code !== 'hi');
@@ -81,7 +82,7 @@ export function Setup() {
         </Body>
       )}
 
-      {step === 'prices' && <Body><PriceFields value={services} onChange={setServices} /><p className="text-[14px] text-muted">A meal is charged when it is delivered. Days off and missed meals are not charged.</p></Body>}
+      {step === 'prices' && <Body><MealPlans value={menu} onChange={setMenu} /><p className="text-[14px] text-muted">These are examples: tap one to change it. A meal is charged when it is delivered. Days off and missed meals are not charged.</p></Body>}
 
       {step === 'pay' && (
         <Body>
@@ -106,17 +107,6 @@ export function Setup() {
         <p className="mt-2 text-center text-[13px] text-muted">You can change these any time in Settings.</p>
       </div>
     </Page>
-  );
-}
-
-/** What one lunch and one dinner cost, unless a customer has a price of their own. */
-export function PriceFields({ value, onChange }: { value?: Service[]; onChange: (s: Service[]) => void }) {
-  const base = tradeOf('tiffin').services, list = base.map((b) => value?.find((x) => x.name === b.name) ?? b), [v, setV] = useState(list.map((x) => String(x.price)));
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      {base.map((b, i) => <Label key={b.name} text={`${b.name.split(' ')[0]}, ₹`}><input data-testid={`price-${b.name.split(' ')[0].toLowerCase()}`} inputMode="numeric" value={v[i]} className="field tabular-nums"
-        onChange={(e) => { const next = v.map((x, k) => (k === i ? e.target.value.replace(/\D/g, '').slice(0, 4) : x)); setV(next); if (next.every((x) => Number(x) > 0)) onChange(base.map((x, k) => ({ ...x, price: Number(next[k]) }))); }} /></Label>)}
-    </div>
   );
 }
 

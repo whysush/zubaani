@@ -140,11 +140,11 @@ test('what is not about meals still works: udhaar, reminders, undo', () => {
 });
 
 test('the guided new customer: every answer fills its own field, and the kitchen follows what the customer eats', () => {
-  const r = chat(base(), ['naya customer', 'Rahul Mehta', 'non veg', 'Tuesday aur Saturday ko veg, Thursday ko upvaas', 'us din tiffin nahi', 'lunch aur dinner', 'Monday to Friday', 'Monday se', '100', 'Flat 302 Sai Residency', '98765 43210', 'haan']);
+  const r = chat(base(), ['naya customer', 'Rahul Mehta', 'non veg', 'Tuesday aur Saturday ko veg, Thursday ko upvaas', 'us din tiffin nahi', 'lunch aur dinner', 'Monday to Friday', 'Monday se', 'Flat 302 Sai Residency', '98765 43210', 'haan']);
   const c = r.s.customers.find((x) => x.name === 'Rahul Mehta')!, p = r.s.subscriptions.filter((x) => x.customerId === c.id);
   assert.deepEqual([c.diet, c.vegDays, c.fastDays, c.fastFood], ['nonveg', [2, 6], [4], 'none']);
   assert.deepEqual([c.flat, c.building, c.phone], ['302', 'Sai Residency', '9876543210']);
-  assert.deepEqual(p.map((x) => [x.meal, x.rate, [...x.days!].sort(), new Date(x.start!).getDate()]), [['lunch', 100, [1, 2, 3, 5], 14], ['dinner', 100, [1, 2, 3, 5], 14]]);
+  assert.deepEqual(p.map((x) => [x.meal, x.rate, [...x.days!].sort(), new Date(x.start!).getDate()]), [['lunch', 135, [1, 2, 3, 5], 14], ['dinner', 145, [1, 2, 3, 5], 14]]);
   assert.equal(dietOn(c, at(5)), 'veg'); // Tuesday
   assert.equal(dietOn(c, at(4)), 'nonveg');
 });

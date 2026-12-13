@@ -5,6 +5,9 @@ import { toHinglish } from './hinglish';
 import { englishDigits, englishOf, mended, readOut } from './indianEnglish';
 import { COMMON_NAMES, URDU_NAMES } from './commonNames';
 import { plainly } from './phrases';
+import { firstNames, tiffinSpelling, tiffinWords } from './tiffinWords';
+import { heardWrong } from './heardWrong';
+import { tidy } from './tidy';
 import { unslip } from './lang/slips';
 import { hasIndic, hasUrdu, oneSign } from './text';
 
@@ -54,6 +57,7 @@ export function foodNotName(text: string, names: Named[] = []): string {
 
 /** `lang` is the shop's language: Marathi is also written in Devanagari, and must reach the engine as it was said. */
 export function prepare(said: string, names: Named[] = [], lang = 'hi'): string {
+  if (lang !== 'mr' && /[\u0900-\u097f]/.test(said)) said = heardWrong(said, names);
   const text = hasIndic(said) ? unslip(oneSign(said), lang) : said;
   if (hasUrdu(text)) {
     const own = new Set(names.flatMap((n) => [n.name, ...(n.aliases ?? [])]).map((n) => n.split(' ')[0].toLowerCase()));
@@ -61,7 +65,10 @@ export function prepare(said: string, names: Named[] = [], lang = 'hi'): string 
   }
   // खाना is food, not the surname Khan
   const meal = lang === 'mr' ? text : text.replace(/(^|[^\u0900-\u097f])खान([ाे])(?![\u0900-\u097f])/g, (_, a, v) => `${a}khan${v === 'ा' ? 'a' : 'e'}`);
-  let t = lang === 'mr' ? text : toHinglish(englishOf(meal, names) ?? mended(meal, names), names);
+  const known = lang === 'mr' ? { text, settled: false } : tiffinWords(meal);
+  let t = lang === 'mr' ? text : toHinglish((known.settled ? undefined : englishOf(meal, names)) ?? mended(firstNames(known.text), names), names);
+  if (lang !== 'mr') t = tidy(t, names);
+  t = tiffinSpelling(t, names);
   for (const [re, to] of PHRASES) t = t.replace(re, to);
   // iPhone writes "veg khana dena hai" as "vej Khan dena hai": after a food or time word, and before "give / send / want", it is food
   t = foodNotName(t.replace(KHANA, '$1 khana'), names);

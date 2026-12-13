@@ -29,12 +29,12 @@ export function moneyFirst(state: EngineState, ctx: WorkCtx, h: Heard, source: S
   const { t } = h, said = priceIn(t); if (!h.people.length || !said || h.meal.length || /\b(?:tif+in|khana|food|meal|plan|subscription|udhar\w*|likh\w*|jod\w*|add|wapas|back|refund\w*)\b/.test(t)) return null;
   const c = h.people[0], amt = formatINR(said.rate), owes = balanceOf(ctx.ledger, c.id), due = owes > 0 ? `${first(c)} owes ${formatINR(owes)}.` : `${first(c)} owes nothing.`, dueHi = owes > 0 ? `${first(c)} ke ${formatINR(owes)} baaki hain.` : `${first(c)} ka kuch baaki nahi.`;
   const single = h.people.length === 1, paid = PAID.test(t) || /\bpay\b/.test(t);
-  if (single && paid && (/\?\s*$/.test(h.text) || /^ (?:kya|did|has|have|is|was) /.test(t) || / kya $/.test(t))) {
+  if (single && (paid || /^ kya /.test(t)) && (/\?\s*$/.test(h.text) || /^ (?:kya|did|has|have|is|was|when) /.test(t) || /\bkab\b/.test(t) || / kya(?: (?:hai|ha|han|na|ji))? $/.test(t))) {
     const gone = new Set(ctx.ledger.map((e) => e.reversesId)), last = ctx.ledger.filter((e) => e.customerId === c.id && e.kind === 'payment' && !e.removed && !gone.has(e.id)).sort((a, b) => b.ts - a.ts)[0];
     return info(state, last ? `${first(c)} last paid ${formatINR(-last.delta)} on ${dateText(last.ts)}. ${due}` : `No payment from ${first(c)} yet. ${due}`, last ? `${first(c)} ne pichhli baar ${dateText(last.ts)} ko ${formatINR(-last.delta)} diye. ${dueHi}` : `${first(c)} ka koi payment nahi aaya. ${dueHi}`);
   }
   if (single && NOTPAID.test(t) && !/\b\d+ (?:nahi|nahin|not) \d+\b/.test(t)) return info(state, `Okay, ${amt} is not marked as paid. ${due}`, `Theek hai, ${amt} nahi mile. ${dueHi}`);
-  if (single && (/\b(?:dene wal\w*|len[ae] hai\w*|will (?:pay|give)|going to (?:pay|give))\b/.test(t))) {
+  if (single && (/\bko (?:bol\w*|bata\w*|keh\w*)\b.*\b(?:den[aei]|deg[ai]|de (?:do|de))\b/.test(t) || /\bden[ae] ka (?:bol\w*|keh\w*|kah\w*|wada|vada)\b/.test(t) || /\b(?:dene wal\w*|len[ae] (?:baki |abhi )?hai\w*|will (?:pay|give)|going to (?:pay|give))\b/.test(t))) {
     return info(state, `Nothing is marked as paid: ${amt} is still to come. ${due}`, `Abhi kuch nahi likha: ${amt} aana baaki hai. ${dueHi}`, { chips: [chipOf('Remind me tomorrow', `kal ${c.name} se paise lene ki yaad dilana`)] });
   }
   // "Rohit bola 500 dega next week": a promise is a to-do, and only after a yes
@@ -42,7 +42,7 @@ export function moneyFirst(state: EngineState, ctx: WorkCtx, h: Heard, source: S
     const at = dayStart(h.w.from ?? addDays(h.now, 1)), id = newId('t'), text = `Collect ${amt} from ${c.name}`;
     return card(state, `${first(c)} will pay ${amt}. Remind you on ${dateText(at)}? Nothing is marked as paid.`, `${first(c)} ${amt} denge. ${dateText(at)} ko yaad dila dein? Abhi paisa likha nahi gaya.`, [{ type: 'task', task: { id, kind: 'reminder', text, customerId: c.id, dueAt: at, collect: said.rate, createdAt: h.now, status: 'open', source, heard: h.text } }], [`To-do added: ${text}, ${dateText(at)}.`, `To-do likh diya: ${text}, ${dateText(at)}.`], [], [id]);
   }
-  if (paid && /\b(?:socha|shayad|agar|maybe|perhaps|lagta|thought|think)\b/.test(t)) return info(state, `Nothing saved, as it is not certain. When ${first(c)} has paid, say "${first(c)} ne ${said.rate} diye". ${due}`, `Pakka nahi hai, isliye kuch nahi likha. Pakka ho toh boliye "${first(c)} ne ${said.rate} diye". ${dueHi}`);
+  if ((paid || (/\b(?:agar|if)\b/.test(t) && /\b(?:d[ei]|pay)\b/.test(t))) && /\b(?:socha|shayad|agar|if|maybe|perhaps|lagta|thought|think)\b/.test(t)) return info(state, `Nothing saved, as it is not certain. When ${first(c)} has paid, say "${first(c)} ne ${said.rate} diye". ${due}`, `Pakka nahi hai, isliye kuch nahi likha. Pakka ho toh boliye "${first(c)} ne ${said.rate} diye". ${dueHi}`);
   if (!paid || NOTPAID.test(t) || /\b(?:deg[ai]|deng\w*|nahi|nahin|not)\b/.test(t) || !/\b(?:ne|se|from|paid|gave)\b/.test(t)) return null;
   const limit = (ctx as { settings?: { bigAmount?: number } }).settings?.bigAmount ?? 2000;
   if (!single) {

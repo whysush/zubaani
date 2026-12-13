@@ -1,6 +1,7 @@
 // The sample tiffin business: Annapurna Tiffin Services. Every date counts from "now". The past four weeks were
 // delivered with the same function the app uses, so each meal has its own line in the khata and the dues add up.
 import { dueOn } from './deliveries';
+import { EXAMPLE_MENU } from './menu';
 import { seedData } from './seed';
 import { addDays, applyMeal, DAY, itemFor, Meal } from './tiffin';
 import { Customer, LedgerEntry, ShopData, Subscription, Task } from './types';
@@ -17,7 +18,7 @@ const PEOPLE: (Pick<Customer, 'id' | 'name'> & Partial<Customer>)[] = [
   { id: 't7', name: 'Vikram Rao', aliases: ['Rao ji'], flat: 'A-7', building: 'Green View', place: 'Station Road', landmark: 'Behind City Library', phone: '+91 55501 00107', diet: 'veg', prefs: ['less oil'] },
 ];
 /** A sample opened before its customers had contact details gets them now. What the owner has filled in stays. */
-export const withContacts = (d: ShopData): ShopData => ({ ...d, customers: d.customers.map((c) => {
+export const withContacts = (d: ShopData): ShopData => ({ ...d, profile: d.profile && !d.profile.menu ? { ...d.profile, menu: EXAMPLE_MENU } : d.profile, customers: d.customers.map((c) => {
   const p = PEOPLE.find((x) => x.id === c.id && x.name === c.name);
   if (!p || c.phone || c.place || c.landmark) return c;
   return { ...c, place: p.place, landmark: p.landmark, phone: p.phone, building: c.building === 'State Bank, MG Road' ? p.building : c.building, aliases: c.aliases.length ? c.aliases : p.aliases ?? [] };
@@ -49,6 +50,6 @@ export function tiffinDemo(settings: ShopData['settings'], now = Date.now()): Sh
   ];
   return {
     ...s, ledger: [...s.ledger, ...pay].sort((a, b) => a.ts - b.ts), jobs: [], bookings: [], income: [], tasks,
-    profile: { trade: 'tiffin', name: 'Annapurna Tiffin Services', setUp: true, services: [{ name: 'Lunch tiffin', price: 100 }, { name: 'Dinner tiffin', price: 110 }] }, settings,
+    profile: { trade: 'tiffin', name: 'Annapurna Tiffin Services', setUp: true, services: [{ name: 'Lunch tiffin', price: 100 }, { name: 'Dinner tiffin', price: 110 }], menu: EXAMPLE_MENU }, settings,
   };
 }

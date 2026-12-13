@@ -7,7 +7,8 @@ import { useAssistantCtx } from '../useAssistant';
 import { useHeard } from '../useHeard';
 import { DAY_NAME, Diet, DIET_NAME, WEEK } from '../core/diet';
 import { enough, Intake, IntakeDraft, shown, STEPS } from '../core/intake';
-import { listPrice } from '../core/tiffinTalk';
+import { dayTotal, mealsOf, menuRates, planMeals, plansFor } from '../core/menu';
+import { formatINR } from '../core/numbers';
 import { addDays, dayStart, Meal, MEALS, MEAL_NAME } from '../core/tiffin';
 import { WorkCtx } from '../core/work';
 
@@ -29,7 +30,7 @@ const addressOf = (d: IntakeDraft) => [d.flat, d.building, d.landmark && d.landm
 export function IntakeForm({ x }: { x: Intake }) {
   const a = useAssistantCtx(), shop = useShop();
   const go = (cmd: string) => a.send(`#in:${cmd}`, 'app', undefined, 'tap');
-  const rows = shown(x.d, { ...shop, locked: false, lockedBalance: false, preferred: shop.settings.lang } as WorkCtx).filter((r) => r.step !== x.at && (x.at === 'check' || r.step !== 'price' || x.d.terms || x.d.rates)), at = STEPS.indexOf(x.at);
+  const rows = shown(x.d, { ...shop, locked: false, lockedBalance: false, preferred: shop.settings.lang } as WorkCtx).filter((r) => r.step !== x.at && (x.at === 'check' || r.step !== 'price' || x.d.rates || !/not set/.test(r.value))), at = STEPS.indexOf(x.at);
   return (
     <div data-testid="intake" data-step={x.at} className="mt-4">
       {x.at !== 'check' && <div className="mb-4 h-1 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-ink transition-all" style={{ width: `${((at + 1) / STEPS.length) * 100}%` }} /></div>}
@@ -49,7 +50,7 @@ export function IntakeForm({ x }: { x: Intake }) {
       {x.at === 'check' && <p className="mt-2 text-[14px] text-muted">Tap a line to change it, or say it again.</p>}
       {x.at !== 'check' && x.at !== 'name' && (
         <div className="mt-3 flex items-center justify-between">
-          {x.at !== 'meals' && x.at !== 'fastFood' ? <button type="button" data-testid="intake-skip" onClick={() => go('skip')} className="min-h-[44px] px-1 text-[15px] text-muted underline underline-offset-[3px]">Skip</button> : <span />}
+          {x.at !== 'meals' && x.at !== 'fastFood' && x.at !== 'price' ? <button type="button" data-testid="intake-skip" onClick={() => go('skip')} className="min-h-[44px] px-1 text-[15px] text-muted underline underline-offset-[3px]">Skip</button> : <span />}
           {enough(x.d) && <button type="button" data-testid="intake-finish" onClick={() => go('check')} className="min-h-[44px] px-1 text-[15px] font-medium underline underline-offset-[3px]">That’s all, check and save</button>}
         </div>
       )}
@@ -68,7 +69,7 @@ function Control({ x, go }: { x: Intake; go: (c: string) => void }) {
   const [text, setText] = useState(x.at === 'name' ? d.name ?? '' : x.at === 'address' ? addressOf(d) : d.phone ?? '');
   const [veg, setVeg] = useState(d.vegDays ?? []), [fast, setFast] = useState(d.fastDays ?? []);
   const [meals, setMeals] = useState<Meal[]>(d.meals ?? []), [days, setDays] = useState(d.days ?? [0, 1, 2, 3, 4, 5, 6]);
-  const ctx = shop as never as WorkCtx, [rates, setRates] = useState(Object.fromEntries((d.meals ?? []).map((m) => [m, String(d.rates?.[m] ?? listPrice(ctx, m) ?? (m === 'breakfast' ? 50 : 100))])) as Record<string, string>), [terms, setTerms] = useState(d.terms ?? 'monthly');
+  const usual = menuRates(shop.profile, d.diet, d.meals ?? []).rates, [rates, setRates] = useState(Object.fromEntries((d.meals ?? []).map((m) => [m, String(d.rates?.[m] ?? usual[m] ?? '')])) as Record<string, string>);
   const next = (ok: boolean, on: () => void, label = 'Next') => <button type="button" data-testid="intake-next" disabled={!ok} onClick={on} className="btn-main btn-big mt-3 w-full">{label}</button>;
   const hint = live.busy ? <p className="mt-2 text-[14px] text-muted">Working it out…</p> : live.on ? <p data-testid="intake-listening" className="mt-2 flex items-center gap-2 text-[14px] font-medium"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-ink" />Listening… {live.words && `“${live.words}”`}</p> : null;
 
@@ -96,9 +97,16 @@ function Control({ x, go }: { x: Intake; go: (c: string) => void }) {
     </div>
   );
   if (x.at === 'fastFood') return <><div className="grid grid-cols-2 gap-2"><Pick testid="fast-none" on={d.fastFood === 'none'} onClick={() => set({ fastFood: 'none' })}>No tiffin</Pick><Pick testid="fast-food" on={d.fastFood === 'fasting'} onClick={() => set({ fastFood: 'fasting' })}>Fasting food</Pick></div>{hint}</>;
-  if (x.at === 'meals') return (
-    <><div className="grid grid-cols-3 gap-2">{MEALS.map((m) => <Pick key={m} testid={`meal-${m}`} on={meals.includes(m)} onClick={() => setMeals(meals.includes(m) ? meals.filter((y) => y !== m) : MEALS.filter((y) => y === m || meals.includes(y)))}>{MEAL_NAME[m]}</Pick>)}</div>{hint}{next(meals.length > 0, () => set({ meals }))}</>
-  );
+  if (x.at === 'meals') {
+    const plans = plansFor(shop.profile, d.diet), r = { ...menuRates(shop.profile, d.diet, meals).rates }, priced = meals.length > 0 && meals.every((m) => r[m]);
+    return (
+      <><div className="grid grid-cols-3 gap-2">{MEALS.map((m) => <Pick key={m} testid={`meal-${m}`} on={meals.includes(m)} onClick={() => setMeals(meals.includes(m) ? meals.filter((y) => y !== m) : MEALS.filter((y) => y === m || meals.includes(y)))}>{MEAL_NAME[m]}</Pick>)}</div>
+        {plans.length > 0 && <div className="mt-4 text-[14px] text-muted">Your {d.diet ? DIET_NAME[d.diet].toLowerCase() : 'veg'} meal plans</div>}
+        <ul data-testid="plan-cards" className="mt-1.5 space-y-1.5">{plans.map((p) => { const on = mealsOf(p).join() === meals.join(); return <li key={p.id}><button type="button" aria-pressed={on} data-plan={mealsOf(p).join('-')} onClick={() => setMeals(mealsOf(p))} className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[16px] px-4 text-start text-[15px] font-medium ${on ? 'bg-ink text-white' : 'bg-white shadow-card'}`}><span>{planMeals(p)}</span><span className="shrink-0 tabular-nums">{formatINR(dayTotal(p.prices))} a day</span></button></li>; })}</ul>
+        {priced && !plans.some((p) => mealsOf(p).join() === meals.join()) && <p data-testid="meals-total" className="mt-2 text-[14px] text-muted">{meals.map((m) => `${MEAL_NAME[m]} ${formatINR(r[m]!)}`).join(' + ')}: {formatINR(dayTotal(r, meals))} a day</p>}
+        {hint}{next(meals.length > 0, () => set({ meals }))}</>
+    );
+  }
   if (x.at === 'days') return (
     <><DayRow testid="plan-days" label="Tiffin on" value={days} set={setDays} />
       <div className="mt-3 flex flex-wrap gap-2">{([['Every day', [0, 1, 2, 3, 4, 5, 6]], ['Mon–Sat', [1, 2, 3, 4, 5, 6]], ['Mon–Fri', [1, 2, 3, 4, 5]]] as [string, number[]][]).map(([l, v]) => <button type="button" key={l} onClick={() => setDays(v)} className="chip !bg-white">{l}</button>)}</div>
@@ -110,10 +118,8 @@ function Control({ x, go }: { x: Intake; go: (c: string) => void }) {
   ); }
   return (
     <><div className="grid grid-cols-2 gap-3">{(d.meals ?? []).map((m) => <label key={m} className="block text-[14px] text-muted">{MEAL_NAME[m]}, ₹ a meal<input data-testid={`rate-${m}`} inputMode="numeric" value={rates[m]} onChange={(e) => setRates({ ...rates, [m]: e.target.value.replace(/\D/g, '').slice(0, 4) })} className="field mt-1 !bg-white text-ink tabular-nums" /></label>)}</div>
-      <div className="mt-3 mb-2 text-[14px] text-muted">They pay</div>
-      <div className="grid grid-cols-3 gap-2">{(['daily', 'weekly', 'monthly'] as const).map((k) => <Pick key={k} on={terms === k} onClick={() => setTerms(k)}>{k[0].toUpperCase() + k.slice(1)}</Pick>)}</div>
-      <p className="mt-3 text-[14px] text-muted">Each meal is charged when it is delivered. Days off are free.</p>
-      {hint}{next((d.meals ?? []).every((m) => Number(rates[m]) > 0), () => set({ rates: Object.fromEntries((d.meals ?? []).map((m) => [m, Number(rates[m])])), terms }))}</>
+      <p className="mt-3 text-[14px] text-muted">For this customer only. Change your meal plans in Settings.</p>
+      {hint}{next((d.meals ?? []).every((m) => Number(rates[m]) > 0), () => set({ rates: Object.fromEntries((d.meals ?? []).map((m) => [m, Number(rates[m])])) }))}</>
   );
 }
 

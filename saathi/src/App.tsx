@@ -15,7 +15,8 @@ import { Composer } from './ui/Composer';
 import { DELIVERED, store, useShop } from './store';
 import { native } from './voice/native';
 import { examplesFor, featuresOf, tradeOf } from './core/trades';
-import { PriceFields } from './ui/Setup';
+import { MealPlans } from './ui/MealPlans';
+import { menuOf } from './core/menu';
 
 type Tab = 'today' | 'work' | 'people' | 'money';
 
@@ -180,7 +181,7 @@ function SettingsScreen() {
         {row('name', 'Business name', p?.name ?? '', <><input data-testid="set-name" aria-label="Business name" value={v.name} maxLength={50} onChange={(e) => setV({ ...v, name: e.target.value })} onBlur={() => { save({ name: v.name.trim() || undefined }); store.update((s) => ({ ...s, settings: { ...s.settings, shopName: v.name.trim() || s.settings.shopName } })); }} className="field" /></>)}
         {row('phone', 'WhatsApp number', p?.phone ?? '', <><input type="tel" aria-label="Your WhatsApp number" value={v.phone} maxLength={16} onChange={(e) => setV({ ...v, phone: e.target.value.replace(/[^\d+ -]/g, '') })} onBlur={() => save({ phone: v.phone.trim() || undefined })} className="field" /></>)}
       </Group>
-      <Group title="Your usual prices"><div className="py-4 [&_.field]:bg-white"><PriceFields value={p?.services} onChange={(services) => save({ services })} /><p className="mt-2 text-[14px] text-muted">For new plans. Plans already running keep their own price.</p></div></Group>
+      <Group title="Meal plans and prices"><div className="py-4"><MealPlans value={menuOf(p)} onChange={(menu) => save({ menu })} /><p className="mt-3 text-[14px] text-muted">A new customer gets the price of the plan you choose. Customers you already have keep their own price.</p></div></Group>
       <Group title="Start again">
         <button onClick={() => save({ setUp: false })} className="flex min-h-[60px] w-full items-center justify-between py-2.5 text-start text-[17px]">Open setup again<Icon name="chevron" size={18} className="text-muted rtl:-scale-x-100" /></button>
       </Group>
