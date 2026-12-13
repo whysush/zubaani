@@ -1,7 +1,7 @@
 {
-  "name": "Zubaani — voice assistant for small businesses",
+  "name": "Zubaani — voice assistant for home tiffin businesses",
   "short_name": "Zubaani",
-  "description": "Speak to run your small business: customers, money, orders, bookings and daily tasks, in 12 Indian languages",
+  "description": "Speak to run your tiffin service: customers, plans, kitchen count, deliveries and payments, in 12 Indian languages",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
