@@ -82,7 +82,7 @@ npm run build:saathi        # saathi/dist
 
 ## Tests
 
-On 13 December 2026, 983 tests ran on this code without the random-conversation test (`tests/fuzz.test.ts`, which is slow): 982 passed, none failed, and one was skipped because it needs a build first. The tiffin tests are in `tests/tiffin.test.ts`: the count, pauses, deliveries and charges, the guided new customer, order stages, the backlog and late payments.
+On 13 December 2026, 987 tests ran on this code without the random-conversation test (`tests/fuzz.test.ts`, which is slow): 986 passed, none failed, and one was skipped because it needs a build first. The tiffin tests are in `tests/tiffin.test.ts`: the count, pauses, deliveries and charges, the guided new customer, order stages, the backlog and late payments.
 
 ## Limits
 

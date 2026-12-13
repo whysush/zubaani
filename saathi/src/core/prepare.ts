@@ -36,6 +36,7 @@ function lastWord(text: string, names: Named[]): string {
   return before.some((w) => known.has(w)) && known.has(after[0]) ? m[2] : text;
 }
 
+const KHANA = /\b(veg|vej|veggie|vegetarian|jain|upva?as ka|vrat ka|ghar ka|lunch ka|dinner ka|din ka|rat ka|raat ka|ko|se|roz|aaj|kal|subah|shaam|sham|raat|extra) khan(?= (?:de|den[aei]|do|dijiye|bhej\w*|chahiy?e\w*|lag\w*|ban\w*|khat\w*|khay\w*|le|leg\w*|lena|len|lete|leti|nahi|nahin|mat|band|shuru|chalu|pahu\w*|deliver\w*|hai)\b)/gi;
 /** `lang` is the shop's language: Marathi is also written in Devanagari, and must reach the engine as it was said. */
 export function prepare(said: string, names: Named[] = [], lang = 'hi'): string {
   const text = hasIndic(said) ? unslip(oneSign(said), lang) : said;
@@ -43,8 +44,12 @@ export function prepare(said: string, names: Named[] = [], lang = 'hi'): string 
     const own = new Set(names.flatMap((n) => [n.name, ...(n.aliases ?? [])]).map((n) => n.split(' ')[0].toLowerCase()));
     return text.split(' ').map((w) => (own.has((URDU_NAMES[w] ?? '').toLowerCase()) ? URDU_NAMES[w] : w)).join(' ');
   }
-  let t = lang === 'mr' ? text : toHinglish(englishOf(text, names) ?? mended(text, names), names);
+  // खाना is food, not the surname Khan
+  const meal = lang === 'mr' ? text : text.replace(/(^|[^\u0900-\u097f])खान([ाे])(?![\u0900-\u097f])/g, (_, a, v) => `${a}khan${v === 'ा' ? 'a' : 'e'}`);
+  let t = lang === 'mr' ? text : toHinglish(englishOf(meal, names) ?? mended(meal, names), names);
   for (const [re, to] of PHRASES) t = t.replace(re, to);
+  // iPhone writes "veg khana dena hai" as "vej Khan dena hai": after a food or time word, and before "give / send / want", it is food
+  t = t.replace(KHANA, '$1 khana');
   t = lastWord(t.replace(/\s+/g, ' ').trim(), names);
   return hasIndic(t) ? t : plainly(englishDigits(readOut(t)), names);
 }

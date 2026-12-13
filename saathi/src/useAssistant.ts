@@ -210,7 +210,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     const l = store.get().settings.lang;
     turn.current++;
     // a read-back that is waiting for an answer must stay on the screen
-    setReply((old) => (engineRef.current.phase.k === 'idle' || !old ? { lang: l, tone: 'info', text: msg(l, key), en: msg('en', key) } : { ...old, text: `${msg(l, key)} ${engineRef.current.card?.text ?? old.text}`, en: `${msg('en', key)} ${engineRef.current.card?.en ?? old.en}` }));
+    setReply((old) => (old?.form ? { lang: l, tone: old.tone, form: old.form, chips: old.chips, changes: old.changes, text: msg(l, key), en: msg('en', key) } : engineRef.current.phase.k === 'idle' || !old ? { lang: l, tone: 'info', text: msg(l, key), en: msg('en', key) } : { ...old, text: `${msg(l, key)} ${engineRef.current.card?.text ?? old.text}`, en: `${msg('en', key)} ${engineRef.current.card?.en ?? old.en}` }));
     if (store.get().settings.speak) speak(spoken(l, key), l);
   }, []);
 
@@ -270,7 +270,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   return {
     reply, heardBy, busy, engine, undo, queue, locked: opts.locked, mic, listenWindowUntil, focusTick,
     send, raw: (i) => run(i, 'text'), doUndo,
-    dismiss: () => { turn.current++; stopSpeaking(); micRef.current?.cancel(); setReply(null); if (engineRef.current.phase.k !== 'idle' || engineRef.current.work) { engineRef.current = initialEngine(store.get().settings.lang); setEngine(engineRef.current); } setListenWindowUntil(0); },
+    dismiss: () => { turn.current++; stopSpeaking(); micRef.current?.cancel(); setReply(null); if (engineRef.current.phase.k !== 'idle' || engineRef.current.work || engineRef.current.intake) { engineRef.current = initialEngine(store.get().settings.lang); setEngine(engineRef.current); } setListenWindowUntil(0); },
     queueOffline, voiceSetup, closeVoiceSetup: () => { declineOffer(); setVoiceSetup(false); },
   };
 }

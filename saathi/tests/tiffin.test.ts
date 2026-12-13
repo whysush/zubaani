@@ -214,3 +214,11 @@ test('a sample saved earlier gets the contacts, and keeps what was filled in', (
   assert.equal(now[0].phone, base().customers[0].phone);
   assert.deepEqual([now[1].phone, now[1].place], ['9876543210', undefined]);
 });
+
+test('"khana" written as the surname Khan is food, and a real Khan is still a person', () => {
+  for (const q of ['vaani ko kal se vej Khan dena hai', 'Vaani ko kal se veg khana dena hai', 'vaani ko kal se Khan dena hai']) {
+    const r = chat(base(), [q, 'lunch', 'bas', 'bas']);
+    assert.match(r.out[0].en, /Vaani/, q); assert.ok(!r.out.some((o) => /Farah/.test(o.en)), q);
+  }
+  for (const q of ['Farah Khan ko kal se veg khana dena hai', 'Farah Khan non veg khati hai', 'Khan ka lunch deliver ho gaya', 'Khan ko kal lunch nahi chahiye']) assert.match(chat(base(), [q]).out[0].en, /Farah/, q);
+});

@@ -140,7 +140,7 @@ export function MicButton({ size = 52, source, pill = false }: { size?: number; 
     >
       {(thinking || opening) && <span className={`absolute -inset-1 animate-spin border-2 border-line border-t-ink ${pill ? 'rounded-full opacity-60' : 'rounded-full'}`} />}
       <Icon name="mic" size={24} />
-      {pill && <span>{thinking ? 'Working it out…' : 'Tap to speak'}</span>}
+      {pill && <span>{thinking ? 'Working it out…' : listening ? 'Listening… tap to stop' : opening ? 'Starting the mic…' : 'Tap to speak'}</span>}
     </button>
   );
 }
