@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { AuditAction, ShopData, Source } from './core/types';
 import { seedData } from './core/seed';
-import { demoShop } from './core/demo';
+import { demoShop, OTHER_SAMPLES } from './core/demo';
 import { withContacts } from './core/demoTiffin';
 import { Profile } from './core/types';
 import { TradeId } from './core/trades';
@@ -76,6 +76,10 @@ const isOldSample = (t: Task) => /^t\d{1,3}$/.test(t.id) && OLD_SAMPLE.has(t.tex
 /** This app is for tiffin businesses. A book from another trade keeps every record; only the tiffin parts are shown. */
 const tiffinOnly = (b: ShopData): ShopData => { const d = noOldSample(b); return !d.profile || (d.profile.trade === 'tiffin' && !d.profile.features && !d.profile.stages) ? d : { ...d, profile: { ...d.profile, trade: 'tiffin', features: undefined, stages: undefined } }; };
 
+/** A saved sample of another trade, even one an earlier version already relabelled "tiffin" (Sai Laundry & Dry Clean). The owner's own book is never checked. */
+const otherSample = (d: ShopData) => d.profile?.trade !== 'tiffin' || OTHER_SAMPLES.includes(d.profile.name ?? '') || d.customers.some((c) => /^[cd]\d{1,2}$/.test(c.id));
+const opened = (d: ShopData): ShopData => (mode !== 'sample' ? tiffinOnly(d) : otherSample(d) ? demoShop('tiffin', d.settings) : withContacts(tiffinOnly(d)));
+
 let saveFailed = false;
 let lastRaw: string | null = null;
 function load(): ShopData {
@@ -83,8 +87,7 @@ function load(): ShopData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = parseShop(raw);
-      if (d && mode === 'sample' && d.profile?.trade !== 'tiffin') return emptyShop(d.settings); // an old sample of another trade: a new sample takes its place
-      if (d) { lastRaw = raw; return mode === 'sample' ? withContacts(tiffinOnly(d)) : tiffinOnly(d); }
+      if (d) { lastRaw = raw; return opened(d); }
       // never overwrite a book we could not read: keep it aside
       localStorage.setItem(`${KEY}:unreadable:${Date.now()}`, raw);
     }
@@ -111,7 +114,7 @@ function sync() {
     const raw = localStorage.getItem(KEY);
     if (raw === lastRaw || !raw || saveFailed) return;
     const d = parseShop(raw);
-    if (d) { state = tiffinOnly(d); lastRaw = raw; listeners.forEach((l) => l()); }
+    if (d) { state = opened(d); lastRaw = raw; listeners.forEach((l) => l()); }
   } catch { /* storage not available */ }
 }
 

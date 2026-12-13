@@ -11,6 +11,8 @@ const NAMES: Record<TradeId, string> = {
   tailor: 'Sundar Tailors', tuition: 'Bright Future Classes', dairy: 'Krishna Dairy', repair: 'Ali Mobile Repair',
   bakery: "Meera's Home Bakery", homeservice: 'Raju Electricals', fitness: 'Fit Zone Gym', other: 'My Business',
 };
+/** The names of the samples this app no longer opens. */
+export const OTHER_SAMPLES = Object.entries(NAMES).filter(([t]) => t !== 'tiffin' && t !== 'other').map(([, n]) => n);
 const PEOPLE = [
   ['Priya Sharma', 'Priya'], ['Meena Iyer', 'Meena'], ['Anjali Verma', 'Anjali'], ['Neha Gupta', 'Neha'], ['Sunita Patil', 'Sunita'],
   ['Rohan Mehta', 'Rohan'], ['Amit Kulkarni', 'Amit'], ['Farah Khan', 'Farah'], ['Kavita Reddy', 'Kavita'], ['Ramesh Yadav', 'Ramesh'],

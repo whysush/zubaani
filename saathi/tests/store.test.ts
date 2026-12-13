@@ -189,3 +189,19 @@ test('the errands of older samples are dropped from a saved book; the same words
   assert.equal(store.importJson(JSON.stringify(d)), true);
   assert.deepEqual(store.get().tasks.map((t) => t.id), ['tmj3k9x0abc']);
 });
+
+test('a saved sample of another trade never shows again, even once relabelled tiffin; the owner’s own book is left alone', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const open = (mode: string, trade: string, name: string) => JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', '-e', `
+    (async () => {
+    const { demoShop } = await import('./saathi/src/core/demo.ts'); const { seedData } = await import('./saathi/src/core/seed.ts');
+    const old = demoShop('laundry', seedData().settings); old.profile = { ...old.profile, trade: '${trade}', name: '${name}' };
+    const m = new Map([['saathi:mode', '${mode}'], ['saathi:${mode === 'sample' ? 'sample' : 'v1'}', JSON.stringify(old)]]);
+    globalThis.localStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+    const { store } = await import('./saathi/src/store.ts'); const s = store.get();
+    console.log(JSON.stringify([s.profile?.name, s.customers.length, s.subscriptions.length]));
+    })();`], { encoding: 'utf8' }).trim().split('\n').pop()!);
+  for (const t of ['laundry', 'tiffin']) assert.deepEqual(open('sample', t, 'Sai Laundry & Dry Clean'), ['Annapurna Tiffin Services', 7, 9], t);
+  assert.equal(open('sample', 'tiffin', 'Renamed')[0], 'Annapurna Tiffin Services');
+  assert.deepEqual(open('own', 'tiffin', 'My Kitchen').slice(0, 2), ['My Kitchen', 10]);
+});
