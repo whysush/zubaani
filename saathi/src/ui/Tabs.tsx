@@ -175,7 +175,7 @@ export function CustomerForm({ customer, done }: { customer?: Customer; done: ()
   const clean = { name: v.name.trim(), flat: v.flat.trim().toUpperCase() || undefined, building: v.building.trim() || undefined, place: v.place.trim() || undefined, landmark: v.landmark.trim() || undefined, phone: v.phone.trim() || undefined, prefs: v.prefs.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 8), diet: eats.diet, vegDays: eats.diet === 'nonveg' && eats.vegDays?.length ? eats.vegDays : undefined, fastDays: eats.fastDays?.length ? eats.fastDays : undefined, fastFood: eats.fastDays?.length ? eats.fastFood ?? 'none' as const : undefined };
   // new customers: the names people really use ("Pappu, 302 wale"), so they can be found by voice
   const nicks = [...new Set(v.nick.split(',').map((x) => x.trim()).filter((x) => x && normalizeName(x) !== normalizeName(clean.name)))];
-  const phoneOk = !clean.phone || !!waNumber(clean.phone);
+  const phoneOk = !clean.phone || clean.phone === customer?.phone || !!waNumber(clean.phone); // a number already saved never blocks another change
   // two people who look exactly the same could never be told apart when charging one of them
   const same = !!clean.name && shop.customers.some((c) => c.id !== customer?.id &&
     normalizeName(c.name) === normalizeName(clean.name) && placeText(c).toLowerCase() === placeText({ ...c, ...clean }).toLowerCase());

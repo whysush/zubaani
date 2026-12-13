@@ -183,3 +183,9 @@ test('one card is saved once: the same key twice is refused, a new card or a rev
   const k2 = two.effects.find((x) => x.type === 'ledger');
   assert.ok(k2?.type === 'ledger' && e.type === 'ledger' && k2.entry.key !== e.entry.key, 'a second card has its own key');
 });
+test('the errands of older samples are dropped from a saved book; the same words from the owner stay', () => {
+  const d = seedData(), task = (id: string, text: string) => ({ id, kind: 'reminder' as const, text, createdAt: 1, status: 'open' as const, source: 'app' as const });
+  d.tasks = [task('t31', 'Pay electricity bill'), task('t32', 'Call supplier about rates'), task('tmj3k9x0abc', 'Pay electricity bill')];
+  assert.equal(store.importJson(JSON.stringify(d)), true);
+  assert.deepEqual(store.get().tasks.map((t) => t.id), ['tmj3k9x0abc']);
+});

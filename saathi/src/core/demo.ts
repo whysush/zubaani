@@ -99,8 +99,8 @@ export function demoShop(trade: TradeId, settings: ShopData['settings'], now = D
     ledger.push({ id: id('e'), ts: at(0, 9, 30), customerId: cid(4), kind: 'payment', delta: -500, mode: 'upi', source: 'app' });
   }
   tasks.push(
-    { id: id('t'), kind: 'reminder', text: trade === 'tuition' ? 'Print test papers' : trade === 'salon' ? 'Order wax and facial kits' : 'Pay electricity bill', dueAt: at(0, 17), hasTime: true, createdAt: now - DAY, status: 'open', source: 'app' },
-    { id: id('t'), kind: 'reminder', text: 'Call supplier about rates', dueAt: at(1, 11), hasTime: true, createdAt: now - DAY, status: 'open', source: 'app' },
+    { id: id('t'), kind: 'reminder', text: 'Send payment reminders on WhatsApp', dueAt: at(0, 17), hasTime: true, createdAt: now - DAY, status: 'open', source: 'app' },
+    { id: id('t'), kind: 'reminder', text: `Call ${customers[4].name.split(' ')[0]} back`, customerId: cid(4), dueAt: at(1, 11), hasTime: true, createdAt: now - DAY, status: 'open', source: 'app' },
   );
   return {
     ...base, customers, ledger, jobs, bookings, income, subscriptions, tasks: [...base.tasks, ...tasks],

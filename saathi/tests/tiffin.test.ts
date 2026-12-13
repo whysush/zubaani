@@ -7,6 +7,9 @@ import { balanceOf } from '../src/core/ledger';
 import { applyOne } from '../src/store';
 import { dietOn } from '../src/core/diet';
 import { ShopData } from '../src/core/types';
+import { withContacts } from '../src/core/demoTiffin';
+import { TRADES } from '../src/core/trades';
+import { waNumber } from '../src/statement';
 
 const at = (n: number) => addDays(+NOW, n); // NOW is Thursday 10 December 2026, 11 am
 const base = () => sample('tiffin');
@@ -193,4 +196,21 @@ test('the last card can be corrected before the yes', () => {
   const both = chat(base(), ['Rahul ko lunch lagao', 'bas', 'dinner bhi', 'haan']).s;
   assert.deepEqual(both.subscriptions.filter((x) => x.customerId === id(both, 'Rahul')).map((x) => x.meal), ['lunch', 'dinner']);
   assert.equal(chat(base(), ['Rahul ko lunch lagao', 'bas', 'nahi', 'haan']).s.customers.length, base().customers.length);
+});
+
+test('the sample is only about customers: full contacts, numbers that reach nobody, no shop errands', () => {
+  const s = base();
+  for (const c of s.customers) {
+    assert.ok(c.phone && c.building && c.place && c.landmark, c.name);
+    assert.equal(waNumber(c.phone), null, `${c.name}: a sample number must never open a stranger's chat`);
+  }
+  assert.equal(new Set(s.customers.map((c) => c.phone)).size, s.customers.length);
+  for (const t of TRADES) assert.ok(!sample(t.id).tasks.some((x) => /electric|supplier|bill\b/i.test(x.text)), t.id);
+});
+
+test('a sample saved earlier gets the contacts, and keeps what was filled in', () => {
+  const old = { ...base(), customers: base().customers.map((c) => ({ ...c, phone: c.id === 't2' ? '9876543210' : undefined, place: undefined, landmark: undefined })) };
+  const now = withContacts(old).customers;
+  assert.equal(now[0].phone, base().customers[0].phone);
+  assert.deepEqual([now[1].phone, now[1].place], ['9876543210', undefined]);
 });

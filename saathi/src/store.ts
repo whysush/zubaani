@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AuditAction, ShopData, Source } from './core/types';
 import { seedData } from './core/seed';
 import { demoShop } from './core/demo';
+import { withContacts } from './core/demoTiffin';
 import { Profile } from './core/types';
 import { TradeId } from './core/trades';
 import { Effect, UndoTarget } from './core/engine';
@@ -67,8 +68,13 @@ export function parseShop(raw: string): ShopData | null {
   } catch { return null; }
 }
 
+/** To-dos older samples came with that had nothing to do with customers. A sample's ids are short ("t12"), so the owner's own to-dos are never touched. */
+const OLD_SAMPLE = new Set(['Pay electricity bill', 'Call supplier about rates', 'Order wax and facial kits', 'Print test papers']);
+const noOldSample = (d: ShopData): ShopData => (d.tasks.some(isOldSample) ? { ...d, tasks: d.tasks.filter((t) => !isOldSample(t)) } : d);
+const isOldSample = (t: Task) => /^t\d{1,3}$/.test(t.id) && OLD_SAMPLE.has(t.text);
+
 /** This app is for tiffin businesses. A book from another trade keeps every record; only the tiffin parts are shown. */
-const tiffinOnly = (d: ShopData): ShopData => (!d.profile || (d.profile.trade === 'tiffin' && !d.profile.features && !d.profile.stages) ? d : { ...d, profile: { ...d.profile, trade: 'tiffin', features: undefined, stages: undefined } });
+const tiffinOnly = (b: ShopData): ShopData => { const d = noOldSample(b); return !d.profile || (d.profile.trade === 'tiffin' && !d.profile.features && !d.profile.stages) ? d : { ...d, profile: { ...d.profile, trade: 'tiffin', features: undefined, stages: undefined } }; };
 
 let saveFailed = false;
 let lastRaw: string | null = null;
@@ -78,7 +84,7 @@ function load(): ShopData {
     if (raw) {
       const d = parseShop(raw);
       if (d && mode === 'sample' && d.profile?.trade !== 'tiffin') return emptyShop(d.settings); // an old sample of another trade: a new sample takes its place
-      if (d) { lastRaw = raw; return tiffinOnly(d); }
+      if (d) { lastRaw = raw; return mode === 'sample' ? withContacts(tiffinOnly(d)) : tiffinOnly(d); }
       // never overwrite a book we could not read: keep it aside
       localStorage.setItem(`${KEY}:unreadable:${Date.now()}`, raw);
     }
