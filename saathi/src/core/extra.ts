@@ -19,8 +19,8 @@ const W = (s: string) => new Set(s.split(/\s+/).filter(Boolean).map(norm));
 const DAY = 86400000;
 
 const HELP = /^(?:help|madad|help karo|madad karo|(?:tum|aap|ap|tu) (?:kya kya|kya) kar (?:sakte|sakti|sakta) (?:ho|hain|hai)|kya kya kar sakte ho|what can you do|what do you do|how does (?:this|it) work|kaise (?:use|istemal) (?:karu|karun|karen|kare)|(?:kya|kaise) bolu|kya bol sakte hain)\b/;
-const THANKS = /^(?:thank you|thanks|thank u|thanku|thnx|shukriya|dhanyavaad|dhanyawad|dhanyavad|bahut (?:badhiya|accha|achha)|great|nice|good job|very good|badhiya|shabash)(?: (?:ji|bhai|saathi|sathi|zubaani|yaar|so much|very much))*$/;
-const HELLO = /^(?:hi|hello|hey|helo|namaste|namaskar|ram ram|jai shri krishna|salaam|good (?:morning|afternoon|evening)|kya haal hai|kaise ho|kaisi ho|how are you|suprabhat)(?: (?:ji|bhai|saathi|sathi|zubaani|yaar|dost))*$/;
+const THANKS = /^(?:(?:theek|thik|achha|accha|ok|okay|chalo|haan)(?: hai)? )*(?:thank you|thanks|thank u|thanku|thnx|shukriya|dhanyavaad|dhanyawad|dhanyavad|bahut (?:badhiya|accha|achha)|great|nice|good job|very good|badhiya|shabash)(?: (?:ji|bhai|saathi|sathi|zubaani|yaar|so much|very much))*$/;
+const HELLO = /^(?:hi|hello|hey|helo|namaste|namaskar|ram ram|jai shri krishna|salaam|good (?:morning|afternoon|evening)|kya haal hai|kaise ho|kaisi ho|how are you|suprabhat)(?: (?:kaise ho|kaise hain|kaisi ho|aap|kya haal hai|how are you|ji|bhai|saathi|sathi|zubaani|yaar|dost))*$/;
 
 const PHONE_WORDS = W('number no phone mobile contact whatsapp nambar namber');
 const NUMBER_WORDS = W('number nambar namber numbar contact');

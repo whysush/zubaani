@@ -118,7 +118,7 @@ const R: Record<string, Reg> = {
 const genitive = (l: string, n: string) => (l === 'bn' ? n + (/[ক-হ]$/.test(n) ? 'ের' : 'র') : l === 'ml' ? (/ൻ$/.test(n) ? n.replace(/ൻ$/, 'ന്റെ') : /[ൽർ]$/.test(n) ? n.replace(/ൽ$/, 'ലിന്റെ').replace(/ർ$/, 'റിന്റെ') : /്$/.test(n) ? n.replace(/്$/, 'ിന്റെ') : n + 'യുടെ') : n);
 
 // ---- voices
-const VOICES: Record<string, [string, number[]][]> = {
+export const VOICES: Record<string, [string, number[]][]> = {
   hi: [['hi_IN-pratham-medium', [0]], ['hi_IN-priyamvada-medium', [0]], ['hi_IN-rohan-medium', [0]]],
   // speakers from India: Hindi, Telugu, Kannada, Tamil and other first languages
   en: [['en_US-l2arctic-medium', [2, 9, 10, 19]], ['en_US-arctic-medium', [3, 12, 13, 15, 17]]],
@@ -131,7 +131,7 @@ const VOICES: Record<string, [string, number[]][]> = {
   gu: [['gu_IN-google-medium', Array.from({ length: 35 }, (_, i) => i)]],
   kn: [['kn_IN-google-medium', Array.from({ length: 40 }, (_, i) => i)]],
 };
-const NOISES = ['clean', 'clean', 'clean', 'clean', 'room', 'room', 'shop20', 'shop15', 'shop10', 'fan', 'quiet', 'phone']; // how it was recorded
+export const NOISES = ['clean', 'clean', 'clean', 'clean', 'room', 'room', 'shop20', 'shop15', 'shop10', 'fan', 'quiet', 'phone']; // how it was recorded
 
 /** With `held`: the held-out phrasings only. */
 export function generate(seeds = 24, set: false | 'held' | 'blind' | 'last' = false): VCase[] {

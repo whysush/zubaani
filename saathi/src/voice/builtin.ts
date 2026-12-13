@@ -5,6 +5,7 @@ import { Lang } from '../core/lang/langs';
 import type { Job } from './model.worker';
 import { BUNDLED, CorruptDownload, downloadPack, PackId, packReady, packSize, removePack, storageAvailable } from './modelStore';
 import { native } from './native';
+import { latticeOf, reread } from './beam';
 import { afterRunUp, certainty, decode, Heard, melFeatures, parseVocab, SAMPLE_RATE, trimSilence, withRunUp } from './features';
 
 export interface PackState { status: 'checking' | 'none' | 'downloading' | 'ready'; percent: number; error?: 'space' | 'failed' }
@@ -170,7 +171,7 @@ async function transcribeInApp(sound: Float32Array, lang: Lang): Promise<Heard[]
     const bytes = Uint8Array.from(atob(r.scores), (c) => c.charCodeAt(0));
     const scores = afterRunUp(new Float32Array(bytes.buffer, 0, r.time * r.size), r.size, cut);
     const vocab = parseVocab(await VOCABS[`./vocab/${l}.txt`]());
-    out.push({ text: decode(scores, r.size, vocab), sure: certainty(scores, r.size, vocab) });
+    out.push({ text: decode(scores, r.size, vocab), sure: certainty(scores, r.size, vocab), lang: l, lattice: reread(l) ? latticeOf(scores, r.size) : undefined });
   }
   return out.filter((x) => x.text).sort((x, y) => y.sure - x.sure);
 }

@@ -3,8 +3,11 @@
 // "Priya aa gayi", "Meena nahi aayi", "aaj kya hai". Like money, nothing is saved before a
 // yes on a card that shows exactly what will be saved. Anything that is not about orders
 // or bookings returns null and goes to the khata and to-do engine unchanged.
+import { canonTokens } from './lang/front';
+import { figures, kindOf, nameIn, plainly, shape } from './intent';
+import { meaningOf, withoutCounts } from './meaning';
 import { Booking, Customer, Income, Job, LedgerEntry, Profile, ShopData, Source } from './types';
-import { Chip, EngineCtx, EngineState, Effect, Input, Reply, Result, classify, step } from './engine';
+import { askDirection, Chip, EngineCtx, EngineState, Effect, Input, Reply, Result, classify, step } from './engine';
 import { findCustomerByName, possessiveMention, shopTokens } from './interpret';
 import { parseWhen } from './when';
 import { findNumbers, formatINR, NumberSpan } from './numbers';
@@ -740,7 +743,104 @@ export function chatter(state: EngineState, text: string, ctx: WorkCtx): Result 
 }
 
 /** Orders and bookings first; everything else (khata, to-dos, deliveries, stock) as before. */
+export const SURE = { lost: 0.28, loose: 0.45, other: 0.7 };
+/** What saying yes would save: used to see whether the rules and the intent model mean the same thing. */
+function saves(r: Result, ctx: WorkCtx): string {
+  let x = r; const got = [...r.effects];
+  for (let k = 0; k < 2 && (x.reply.tone === 'confirm' || (k && x.reply.tone === 'ask')); k++) { x = rulesStep(x.state, { kind: 'text', text: 'haan', source: 'console', via: 'mic' }, ctx); got.push(...x.effects); }
+  for (const e of got) {
+    if (e.type === 'ledger') return e.entry.kind === 'credit' ? 'credit' : 'pay';
+    if (e.type === 'income') return e.income.customerId ? 'pay' : 'sale';
+    if (e.type === 'booking') return 'booking';
+    if (e.type === 'job_stage') return e.settled ? 'other' : 'ready';
+    if (e.type === 'customer_info') return 'address';
+    if (e.type === 'customer') return 'newcust';
+    if (e.type === 'task') return 'task';
+    if (e.type === 'subscription' || e.type === 'pause') return 'plan';
+    return 'other';
+  }
+  return r.reply.tone === 'info' || r.reply.tone === 'ok' ? 'info' : r.reply.tone === 'ask' ? 'ask' : 'none';
+}
+const INFO = new Set<string>(['balance', 'today', 'earned', 'owed']);
+// a question about the right thing is as good as an answer
+const FAIR = /^(?:Which |Did you mean|That's a large|.* owes only |There is already)/;
+const LOST = /^(?:Sorry, I didn|I'm listening|Whose |No customer called|What is '|Which item|How much|Add ₹|₹[\d,]+ \/ )/;
+
+const UNPAID = /\b(?:not (?:yet )?(?:paid|given|done|received)|to be (?:paid|collected)|still to (?:come|pay)|not (?:taken|taking) (?:any )?(?:money|cash|payment)|no (?:payment|money|cash)|without (?:\w+ )?(?:money|payment|paying|cash)|(?:pais[ea]|pa?ym[ea]nt|pe[iy]?ment)\s+(?:abhi\s+)?(?:nahi|nahin|nai))\b/i;
+const PROMISED = /\b(?:will|tomorrow|dega|degi|denge|deingi|dene wal[aei])\b/i;
+const ABOUT: Record<string, RegExp> = { owed: /owe/i, earned: /came in|collected|sales|credit given/i };
+const HOUSE = /\b(?:flat|house|makaan|ghar)\s+(?:(?:number|no|nambar|as|is|ka|hai)\s+)*\d{2,4}\b/i;
+
+const NOTHING = {
+  if: ['Okay. That has not happened yet, so nothing is saved.', 'Theek hai. Abhi hua nahi hai, isliye kuch save nahi kiya.'],
+  dropped: ['Okay. Nothing saved.', 'Theek hai. Kuch save nahi hua.'],
+  chat: ['Okay. There is nothing to save in that. Tell me when there is an entry or a question.', 'Achha. Ismein save karne ko kuch nahi hai. Koi entry ya sawaal ho toh bataiye.'],
+  not: ['Okay. Nothing to save.', 'Theek hai. Save karne ko kuch nahi hai.'],
+} as const;
+
+/** What the whole sentence means first (meaning.ts), then its words. */
 export function saathiStep(state: EngineState, input: Input, ctx: WorkCtx): Result {
+  if (input.kind !== 'text' || state.phase.k !== 'idle' || state.work || state.prefix || input.text.trim().split(/\s+/).length < 3) return wordsStep(state, input, ctx);
+  const r = wordsStep(state, input, ctx), lang = r.state.lang;
+  if (lang !== 'hi' && lang !== 'en') return r;
+  if (r.reply.tone === 'confirm' && /: change the ₹/.test(r.reply.en)) return r; // an earlier entry put right
+  const said = figures(input.text), words = said.split(' '), at = nameIn(words, [...ctx.customers, ...ctx.suppliers]), { who } = at;
+  const m = meaningOf(who ? [...words.slice(0, at.first), '@', ...words.slice(at.last + 1)].join(' ') : said, !!who);
+  if (m.k === 'same') return r;
+  const from = { ...state, lang };
+  if (/^Appointment for /.test(r.reply.en) && m.k === 'text' && /appointment/.test(m.text)) return r;
+  if (m.k === 'nothing') return done(from, say(lang, 'info', NOTHING[m.why][0], NOTHING[m.why][1]));
+  if (m.k === 'task') {
+    if (/^(?:To-do|I'll remind you):/.test(r.reply.en)) return r;
+    return rulesStep(from, { kind: 'todo', text: (who ? m.text.replace('@', who) : m.text).replace(/\s+/g, ' ').trim(), source: input.source } as Input, ctx);
+  }
+  if (m.k === 'supplier_paid') return done({ ...from, missed: input.text }, say(lang, 'info', 'Zubaani keeps accounts for customers, not suppliers, so nothing is saved. Save it as a to-do?', 'Zubaani grahakon ka khata rakhta hai, supplier ka nahi, isliye kuch save nahi hua. Kaam ki list mein daal doon?', {
+    chips: [{ label: lang === 'hi' ? 'Save as a to-do (Kaam mein daalein)' : 'Save as a to-do', value: '+todo', kind: 'neutral' }],
+  }));
+  if (m.k === 'which_way') {
+    const p = r.state.phase;
+    return p.k === 'confirm' && (p.d.p.type === 'add_credit' || p.d.p.type === 'record_payment') ? { ...r, state: { ...r.state, phase: { k: 'ask_direction', d: p.d } }, reply: askDirection(lang, p.d) } : r;
+  }
+  const plain = m.text === 'kal ki booking batao' && !isOn(ctx.profile, 'bookings') ? 'kal ka kaam batao' : m.text;
+  const text = who ? plain.replace('@', who) : plain;
+  const x = wordsStep(from, { ...input, text }, ctx);
+  return x.reply.tone === 'error' || (x.reply.tone === 'ask' && m.text !== '@ ka likho' && LOST.test(x.reply.en) && r.reply.tone !== 'ask') ? r : x;
+}
+
+/** The rules first; where they are lost, or a sentence clearly is of another kind, the same facts in plainer words. */
+function wordsStep(state: EngineState, input: Input, ctx: WorkCtx): Result {
+  const r = rulesStep(state, input, ctx);
+  if (input.kind !== 'text' || state.phase.k !== 'idle' || state.work || state.prefix || input.text.trim().split(/\s+/).length < 3) return r;
+  const names = [...ctx.customers, ...ctx.suppliers];
+  let { kind, p } = kindOf(shape(input.text, names));
+  const en = r.reply.en, did = saves(r, ctx), money = did === 'credit' || did === 'pay';
+  // two mistakes that would put wrong money in the khata: "payment not done" is not a payment, and "flat 302" is not ₹302
+  if (did === 'pay' && UNPAID.test(input.text)) { kind = 'credit'; p = 1; }
+  else if (money && kind !== 'newcust' && HOUSE.test(input.text) && !/₹|\b(?:rs|rup\w*)\b/i.test(input.text)) { kind = 'address'; p = 1; }
+  if (kind === 'other' || p < SURE.lost || did === 'plan') return r; // a regular plan is said in so many words
+  // money that is only promised is not paid: "he will give 500 tomorrow"
+  if (kind === 'pay' && (PROMISED.test(input.text) || (r.state.lang !== 'hi' && r.state.lang !== 'en' && canonTokens(input.text, r.state.lang).some((x) => x.n === 'kal')))) return r;
+  // "add it, or take it off?": in most languages the sentence has already said which
+  const side = r.state.lang !== 'en' && r.state.lang !== 'hi' && (kind === 'credit' || kind === 'pay') && r.reply.chips?.find((c) => c.value === (kind === 'credit' ? '+add' : '+off'));
+  if (side) return p < 0.6 ? r : rulesStep(r.state, { ...input, text: side.value }, ctx);
+  // the one amount in the sentence is the amount, whatever else is counted in it ("do suit ki silai 600")
+  const sums = withoutCounts(figures(input.text)).match(/\b\d+\b/g), d = r.state.phase.k === 'confirm' ? r.state.phase.d : undefined;
+  if (money && did === kind && sums?.length === 1 && +sums[0] >= 10 && d?.amount !== undefined && d.amount !== +sums[0]) {
+    const t = plainly(kind, input.text, names, r.state.lang === 'en');
+    if (t) return rulesStep({ ...state, lang: r.state.lang }, { ...input, text: t }, ctx);
+  }
+  const want = INFO.has(kind) ? 'info' : kind;
+  const lost = did === 'none' || (LOST.test(en) && !FAIR.test(en));
+  const spell = kind === 'newcust' && did === 'newcust' && p > SURE.loose, fair = FAIR.test(en) && !(kind === 'address' && /^There is already/.test(en));
+  // a to-do, a question or a summary is what the rules fall back on, so they give way sooner there than on a money card
+  if (!lost && !spell && (p < (did === 'task' || did === 'info' || did === 'ask' || did === 'newcust' ? SURE.loose : SURE.other) || (did === want && (!ABOUT[kind] || ABOUT[kind].test(en))) || fair)) return r;
+  const text = plainly(kind, input.text, names, r.state.lang === 'en');
+  if (!text) return r;
+  const x = rulesStep({ ...state, lang: r.state.lang }, { ...input, text }, ctx);
+  return saves(x, ctx) === want && !LOST.test(x.reply.en) || /^(?:Which |Did you mean)/.test(x.reply.en) ? x : r;
+}
+
+function rulesStep(state: EngineState, input: Input, ctx: WorkCtx): Result {
   if (input.kind === 'cancel' && state.work) return done(state, say(state.lang, 'info', 'Nothing saved.', 'Kuch save nahi hua.'));
   if (input.kind === 'text' && state.phase.k === 'idle' && state.prefix && !state.work) {
     // the answer to a follow-up question ("What is the order?"), read with the start in front

@@ -71,6 +71,12 @@ const JOIN = 0.25;     // a word that starts or ends inside a written word
 // Words that only a Hindi sentence has. "इस", "दस", "तो" and "हर" are not here: the ear writes is, does, to and her that way.
 const HINDI = new Set('ने को का के की है हैं था थी हो में से पर और या भी नहीं नही कर करो करना करनी दिया दिए दिये दी लिया लिए लिये ले लो गया गई गए गये आया आई आए आये उधार बाकी बाक़ी हिसाब खाते खाता लिख लिखो लिखना जमा रुपये रुपए रूपये रूपए पैसे सौ हजार हज़ार कितना कितने कितनी किसने किसको क्या कब कौन आज कल परसों शाम सुबह बजे वाला वाली वाले याद दिलाना दिलाओ दिला बताओ बता दो देना देने लेना लेने भेजो भेज मेरे मेरा मेरी मुझे हुआ हुई सामान रखो रख जोड़ जोड़ो दे तक साथ नाम नया नई नये तैयार चुका चुकाये चुकाए रहा रही रहे किस किसका किसके किसकी जिस दिखाओ दिखा खोलो खोल बंद डालो डाल जाना ठीक अच्छा हाँ हां जी भाई दीदी महीने खरीदी मंगाया मिल मिले मिला घर'.split(' ').concat(HINDI_NATIVE.flatMap((x, i) => (i === 10 ? [] : x.split('|')))).map((w) => w.normalize('NFC')));
 
+// Everyday words that are right as they stand: they are never taken for a badly heard one, and a sentence full of
+// them is Hindi, however much it may sound like English ("कैंची धार लगवाकर" is not "23 lakh water").
+const EVERYDAY = new Set(`अगला अगली पिछला पिछली आखिर आखिरी पहली पहला दूसरा दूसरी तीसरा अभी कभी जल्दी देर रोज़ रोज हमेशा फिर शायद ज़रूर जरूर बिल्कुल सिर्फ केवल थोड़ा थोड़ी थोड़े ज़्यादा ज्यादा बहुत कुछ पूरा पूरी पूरे आधा आधी सारा सारे सारी इकट्ठा इकट्ठे
+काट काटो काटा काटी काटे कटे कटी कटवाने कटवाना बिका बिके बिकी बेचे बेची बेचना रुको रुका रुके रुकना रुक छोड़ छोड़ा छोड़ी भूल भूलना भूला भूले सोच सोचा सोचना मान माना मानो मत माफ माफ़ रद्द गिन गिना गिने गिनकर बोल बोला बोली बोले बोलना कह कहा कही कहना सुन सुना सुनो सुनना देखा देखी देखना देखकर मिला मिली मिलना मिलेगा मिलेगी चला चली चले चलो चलना चाहिए चाहता चाहती सकता सकती सकते लगा लगी लगे लगता लगाना लगवाना लगवाकर भरवाया भरवाना भरा भरी उठा उठाया उठाई उठाए उठाना पकड़ाए थमाए पहुंचा पहुँचा पहुंचाना पहुँचाना लौटा लौटानी लौटाया लौटाकर बदल बदलना बदला बदली खराब खराबी ठीक खत्म ख़त्म शुरू बंद पसंद नापसंद
+धार कैंची चाकू सुई धागा कपड़ा कपड़े साड़ी कुर्ता कुर्ते सलवार चुन्नी दुपट्टा लहंगा पर्दे परदे चादर बटन सिलाई धुलाई इस्तरी दाल चावल आटा चीनी नमक तेल मसाला मसाले दूध दही मक्खन घी अंडे अंडा रोटी रोटियां रोटियाँ सब्ज़ी सब्जी सब्ज़ियां फल आलू प्याज टमाटर मिठाई मिठाइयां समोसा समोसे नमकीन साबुन किताब किताबें कॉपी कॉपियां कॉपियाँ पिज़्ज़ा पिज्जा बेस ब्रेड केक क्रीम ओवन
+मशीन मिक्सी कुकर प्रेशर पंखा चाबी ताला गोदाम कंपनी बेकरी वैक्सिंग फेशियल मेहंदी ट्रिमिंग स्टॉक शेड्यूल क्रिकेट मैच मौसम बारिश गर्मी सर्दी त्योहार शादी पूजा छुट्टी बच्चा बच्चे बच्चों घर परिवार दोस्त दोस्ती पड़ोसी रिश्ता बात बातें काम कामों मेहनत ईमानदारी धंधा धंधे दुकान बाज़ार बाजार सड़क गाड़ी रास्ता पुराना पुरानी पुराने अच्छी अच्छे बढ़िया बुरा सस्ता महंगा खाली हाथ खबर ख़बर वादा भरोसा बचा बची बचे बचना निपटा निपटाया चुकता चश्मा कार्ड कुर्सी चादरें इन्वर्टर फ्रेम छप छपे छपा छपकर छापने छापना बुनाई नींद उम्र ज़रूरत जरूरत सूची साल डीलर विक्रेता एजेंसी लॉन्ड्री पेंट सीमेंट कागज़ कागज स्याही`.split(/\s+/).map((w) => w.normalize('NFC').replace(/[^ऀ-ॣ]/g, '')));
 const COMMON_SOUNDS: Word[] = COMMON_NAMES.map((n) => ({ out: n, s: sounds(n), cls: 'N', name: true, extra: OTHER })).filter((x) => x.s.length > 3);
 const HINDI_SOUNDS = [...new Set([...HINDI].map((w) => sounds(toRoman(w))))].filter((s) => s.length > 1);
 /** How far one written word lies from another, by sound. */
@@ -85,6 +91,8 @@ export function apart(a: string, b: string): number {
   return prev[b.length];
 }
 
+// borrowed from English: no sign that the sentence is Hindi
+const BORROWED = new Set('कार्ड इन्वर्टर फ्रेम डीलर एजेंसी लॉन्ड्री पेंट सीमेंट बेस ब्रेड केक क्रीम ओवन मशीन मिक्सी कुकर प्रेशर कंपनी बेकरी वैक्सिंग फेशियल ट्रिमिंग स्टॉक शेड्यूल क्रिकेट मैच बटन पिज़्ज़ा पिज्जा कॉपी'.normalize('NFC').split(' '));
 const bare = (w: string) => w.normalize('NFC').replace(/[^ऀ-ॣ]/g, '');
 
 /** A new customer is said in a few set ways, and the words around the name matter less than the name. */
@@ -102,8 +110,8 @@ export const englishOf = (text: string, names: Named[] = [], latin = false): str
 /** The same, with how far the number words were from what was written: the lower, the surer the amount. */
 export function heardEnglish(text: string, names: Named[] = [], latin = false): { text: string; doubt: number } | undefined {
   if (/\d/.test(text) || (!latin && !hasDevanagari(text))) return undefined; // the models write numbers in words; digits have no sound here
-  const tokens = text.split(/\s+/).filter(Boolean);
-  const hindi = tokens.filter((t) => HINDI.has(bare(t))).length;
+  const tokens = (hasDevanagari(text) ? text : amountsHeard(text)).split(/\s+/).filter(Boolean);
+  const hindi = tokens.filter((t) => HINDI.has(bare(t)) || (EVERYDAY.has(bare(t)) && !BORROWED.has(bare(t)))).length;
   if (tokens.length < 2 || hindi * 3 > tokens.length) return undefined;
 
   // the sentence as one row of sounds, and where each written word begins
@@ -183,9 +191,11 @@ export function heardEnglish(text: string, names: Named[] = [], latin = false): 
 // ---- amounts said in English ------------------------------------------------------------------------
 
 const VALUE = new Map<string, number>([...UNIT.split(' ').map((w, i) => [w, i + 1] as [string, number]), ...TEEN.split(' ').map((w, i) => [w, i + 10] as [string, number]), ...TENS.split(' ').map((w, i) => [w, (i + 2) * 10] as [string, number])]);
+/** What the English model writes for an amount said with an Indian accent: "say twenty five" is 75, "one hundred thing" is 110. */
+const amountsHeard = (t: string) => t.replace(/\bsay twenty\b/gi, 'seventy').replace(/\b(hundred|thousand) and (?=(?:\w+teen|\w+ty|ten|eleven|twelve|one|two|three|four|five|six|seven|eight|nine)\b)/gi, '$1 ').replace(/\bhundred thing(?=$| (?:on|to|from|rupees|today|for|cash)\b)/gi, 'hundred ten');
 /** "one thousand two hundred and fifty" → "1250", "at five pm" → "at 5 pm". Digits read out one by one are left alone. */
 export function englishDigits(text: string): string {
-  const words = text.replace(/\ba (hundred|thousand|lakh)\b/gi, 'one $1').split(/\s+/), out: string[] = [];
+  const words = amountsHeard(text).replace(/\ba (hundred|thousand|lakh)\b/gi, 'one $1').replace(/\b(?:to|too) (hundred|thousand|lakh)\b/gi, 'two $1').replace(/\b(?:to|two|too) day\b/gi, 'today').split(/\s+/), out: string[] = [];
   const low = (i: number) => (words[i] ?? '').toLowerCase().replace(/[.,?!]+$/, '');
   for (let i = 0; i < words.length;) {
     let total = 0, part = 0, last = '', j = i, big = false;
@@ -216,7 +226,7 @@ export function englishDigits(text: string): string {
 // ---- Hindi heard a little wrong -----------------------------------------------------------------------
 
 // Words the app acts on. A word that is none of these and sounds almost like one is that one: "पाच" = "पांच".
-const ACTS_ON = ('उधार हिसाब खाते खाता रुपये लिखो लिख दिए दिया दीजिए बाकी नंबर फ्लैट ऑर्डर रेडी पेमेंट अपॉइंटमेंट बुकिंग ग्राहक कस्टमर दिखाओ भेजो भेजे बताओ याद दिलाना दिलाओ जोड़ो कितना नया सुबह शाम बजे खोलो सेटिंग्स अकाउंट वसूल जमा चुकाए लौटाए बेचा कमाया तैयार सामान बैलेंस क्रेडिट डिलीवरी रिमाइंडर मिले पैसे पैसा लिए लिया आया आए रखो करो डालो फिक्स टाइम मंगाया खरीदा पार्सल परसों यूपीआई फोनपे व्हाट्सएप ' + HINDI_NATIVE.map((x, i) => (i > 99 ? '' : x.split('|')[0])).join(' ')).split(' ').filter(Boolean);
+const ACTS_ON = ('समय चुके चुकी बटन सिला सिल सिले सिलना बना बन बने काटने काटना कटिंग धोना धुल दिल लौटाना लौटाए वसूलने वसूलना मांगना मांगने पूछ पूछना उसे उसको उनका उनको इसका सबसे किसका किसने माल बेटा बेटी बीवी भाई महीने हफ्ते पिछले अगले बाद पहले वापस नोट छोड़ो रहने गलती उधार हिसाब खाते खाता रुपये लिखो लिख दिए दिया दीजिए बाकी नंबर फ्लैट ऑर्डर रेडी पेमेंट अपॉइंटमेंट बुकिंग ग्राहक कस्टमर दिखाओ भेजो भेजे बताओ याद दिलाना दिलाओ जोड़ो कितना नया सुबह शाम बजे खोलो सेटिंग्स अकाउंट वसूल जमा चुकाए लौटाए बेचा कमाया तैयार सामान बैलेंस क्रेडिट डिलीवरी रिमाइंडर मिले पैसे पैसा लिए लिया आया आए रखो करो डालो फिक्स टाइम मंगाया खरीदा पार्सल परसों यूपीआई फोनपे व्हाट्सएप ' + HINDI_NATIVE.map((x, i) => (i > 99 ? '' : x.split('|')[0])).join(' ')).split(' ').filter(Boolean);
 /** The consonants alone: two words that differ in one are usually two words. */
 export const bones = (s: string) => s.replace(/[aAeiou]/g, '');
 const FIXES = ACTS_ON.map((w) => { const s = sounds(toRoman(w)); return { w, s, b: bones(s) }; });
@@ -225,6 +235,7 @@ const SLIPS = new Map(Object.entries({ 'पाच': 'पांच', 'पाँ':
 // whole turns of phrase, where only the neighbours show what was meant
 const END = '(?=\\s|$)', NUM = `(सौ|हजार|हज़ार|${HINDI_NATIVE.slice(10).filter(Boolean).join('|')})`;
 const SLIPPED: [RegExp, string][] = [
+  [/^(?:पाच|पाँच|पांच|टच|आच) की (?=(?:कैश|नकद|बिक्री|सेल|कमाई|कुल|टोटल))/, 'आज की '],
   [new RegExp(`${NUM} (?:(?:देखे|देके|दे कर|देकर|देखकर) (?:गए|गये|गई|गय|गया)|देख (?:गए|गये|गई|गय|गया))${END}`, 'g'), '$1 दे के गए'],
   [new RegExp(`${NUM} (रुपये |रुपए |रूपये |रुपय |रूपए )?(?:चुके|चूके|शुके|शूके|छुके|छूके|क्षुके|झुके|झुकेे|चुकए|चूकाए|चूक|शूक|छूक|शोक)$`, 'g'), '$1 $2चुकाए'],
   [/(^|\s)(?:ले|लेक|लेख)\s*(?:चूक|शूक|छूक|शोक|छुक|क्षुक|शुक|झुक|चुक)(?=\s)/g, '$1ले चुके'],
@@ -301,7 +312,7 @@ export function mended(text: string, names: Named[] = []): string {
       // neither piece may be a whole word of the sentence on its own account, unless it is too short to be a name
       if (n && !(nameFor(sounds(toRoman(words[i + 1])))) && !/^(?:का|के|की|को|ने|से|जी|पे|में)$/.test(bare(words[i + 1])) && !/^(?:का|के|की|को|ने|से|जी|पे|में)$/.test(bare(w))) { out.push(n); i++; continue; }
     }
-    if (!hasDevanagari(w) || HINDI.has(bare(w)) || COUNT.has(bare(w)) || KNOWN_SOUNDS.has(s) || s.length < 3) { out.push(w); continue; }
+    if (!hasDevanagari(w) || HINDI.has(bare(w)) || EVERYDAY.has(bare(w)) || COUNT.has(bare(w)) || KNOWN_SOUNDS.has(s) || s.length < 3) { out.push(w); continue; }
     const n = nameFor(s);
     if (n) { out.push(n); continue; }
     const other = COMMON_SOUNDS.find((x) => x.s === s);

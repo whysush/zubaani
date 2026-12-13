@@ -157,4 +157,4 @@ export const afterRunUp = (scores: Float32Array, size: number, cut: number): Flo
   scores.subarray(Math.floor((scores.length / size) * cut) * size);
 
 /** What one model heard, and how sure it is. */
-export interface Heard { text: string; sure: number }
+export interface Heard { text: string; sure: number; /** which model, and its scores, to read again with the shop's own words (guesses.ts) */ lang?: string; lattice?: number[][] }

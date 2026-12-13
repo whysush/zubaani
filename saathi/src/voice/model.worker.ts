@@ -5,6 +5,7 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { afterRunUp, certainty, decode, Heard, MEL_BANDS, melFeatures, parseVocab, SAMPLE_RATE, Vocab, withRunUp } from './features';
 import { packFiles, readModel, VOICE_FILES } from './modelStore';
 import { Lang } from '../core/lang/langs';
+import { latticeOf, reread } from './beam';
 import { letterIds } from './voiceText';
 
 ort.env.wasm.wasmPaths = { mjs: new URL(mjsUrl, self.location.href).href, wasm: new URL(wasmUrl, self.location.href).href };
@@ -21,7 +22,7 @@ const open = async (f: Parameters<typeof readModel>[0]) => ort.InferenceSession.
 const floats = (data: Float32Array, dims: number[]) => new ort.Tensor('float32', data, dims);
 const ones = (n: number) => floats(new Float32Array(n).fill(1), [1, 1, n]);
 
-let ears: { session: ort.InferenceSession; vocab: Vocab }[] = [];
+let ears: { lang: Lang; session: ort.InferenceSession; vocab: Vocab }[] = [];
 async function hear(sound: Float32Array): Promise<Heard[]> {
   if (!ears.length) throw new Error('not loaded');
   const { pcm, cut } = withRunUp(sound);
@@ -29,13 +30,13 @@ async function hear(sound: Float32Array): Promise<Heard[]> {
   if (sound.length < SAMPLE_RATE / 5) return [];
   // Hindi and English: both models listen, and the app decides which one makes sense (core/sense.ts)
   const out: Heard[] = [];
-  for (const { session, vocab } of ears) {
+  for (const { lang, session, vocab } of ears) {
     const r = await session.run({
       audio_signal: floats(data, [1, MEL_BANDS, frames]),
       length: new ort.Tensor('int64', BigInt64Array.of(BigInt(valid)), [1]),
     });
     const size = r[session.outputNames[0]].dims[2], scores = afterRunUp(r[session.outputNames[0]].data as Float32Array, size, cut);
-    out.push({ text: decode(scores, size, vocab), sure: certainty(scores, size, vocab) });
+    out.push({ text: decode(scores, size, vocab), sure: certainty(scores, size, vocab), lang, lattice: reread(lang) ? latticeOf(scores, size) : undefined });
   }
   return out.filter((x) => x.text).sort((x, y) => y.sure - x.sure);
 }
@@ -83,7 +84,7 @@ async function work(job: Job): Promise<Heard[] | Float32Array | null> {
   if (job.do === 'loadVoice') await loadVoice();
   if (job.do === 'load') {
     const next: typeof ears = [];
-    for (const m of job.models) next.push({ session: await open(packFiles(m.lang)[0]), vocab: parseVocab(m.vocab) });
+    for (const m of job.models) next.push({ lang: m.lang, session: await open(packFiles(m.lang)[0]), vocab: parseVocab(m.vocab) });
     ears = next;
   }
   return null;

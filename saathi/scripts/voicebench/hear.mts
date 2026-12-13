@@ -26,8 +26,16 @@ if (process.send) {
     if (valid >= 20) for (const l of job.lang === 'hi' || job.lang === 'en' ? ['en', 'hi'] : [job.lang]) {
       const { s, vocab } = await ear(l);
       const o = (await s.run({ audio_signal: new ort.Tensor('float32', data, [1, MEL_BANDS, frames]), length: new ort.Tensor('int64', BigInt64Array.of(BigInt(valid)), [1]) }))[s.outputNames[0]];
-const size = o.dims[2], scores = afterRunUp(o.data, size, cut);
+      const size = o.dims[2], scores = afterRunUp(o.data, size, cut);
       r[l] = [decode(scores, size, vocab), Number(certainty(scores, size, vocab).toFixed(3))];
+      if (process.env.ALL) { // everything the model thought possible, for trying out decoders: [piece, score, piece, score, …] per moment
+        const t: number[][] = [];
+        for (let at = 0; at + size <= scores.length; at += size) {
+          const near = Array.from({ length: size }, (_, k) => k).filter((k) => scores[at + k] > -9).sort((x, y) => scores[at + y] - scores[at + x]).slice(0, 12);
+          t.push(near.flatMap((k) => [k, Math.round(scores[at + k] * 100) / 100]));
+        }
+        (r[l] as unknown[]).push(t);
+      }
     }
     process.send!({ key: job.key, r });
   });

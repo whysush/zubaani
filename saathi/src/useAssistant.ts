@@ -14,6 +14,7 @@ import { speak, stopSpeaking, warmSpeech } from './voice/speak';
 import { builtInSupported, checkPack, downloadEars } from './voice/builtin';
 import { BUNDLED } from './voice/modelStore';
 import { native } from './voice/native';
+import { readAgain, wordsOf } from './voice/readAgain';
 import { declineOffer, HeardBy, MicOutcome, setOnlineSpeech, useHoldToTalk } from './voice/mic';
 import { openWhatsApp, statementText } from './statement';
 import { corrected, micPressed, turn as pilotTurn } from './pilot';
@@ -132,6 +133,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     // the Android app: the models are inside it; make them ready on first start, no internet needed
     if (BUNDLED && !native) { downloadEars(lang); return; }
     checkPack(lang);
+    if (lang === 'hi' || lang === 'en') { wordsOf('hi').catch(() => undefined); wordsOf('en').catch(() => undefined); }
   }, [lang]);
   const speakOn = useShop().settings.speak;
   useEffect(() => { if (speakOn && builtInSupported()) checkPack('voice').then(() => { if (lang === 'hi' || lang === 'en') warmSpeech(); }); }, [speakOn, lang]);
@@ -165,7 +167,8 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
       // several guesses, from our own two models or from the browser: believe the one that makes sense in this shop
       const d0 = store.get();
       const here = { ...d0, locked: optsRef.current.locked, lockedBalance: d0.settings.lockedBalance, preferred: d0.settings.lang };
-      const guesses = o.heard ? o.heard.map((g) => tidied(g, here)) : (others.length ? [text, ...others].map((x, i) => ({ text: x, sure: -0.08 * i })) : []);
+      const now = engineRef.current, yesNo = now.phase.k === 'confirm' || now.phase.k === 'big' || now.work?.at === 'confirm'; // a yes or a no is taken exactly as it was heard
+      const guesses = o.heard ? (yesNo ? o.heard : await readAgain(o.heard, [...d0.customers, ...d0.suppliers])).map((g) => tidied(g, here)) : (others.length ? [text, ...others].map((x, i) => ({ text: x, sure: -0.08 * i })) : []);
       if (guesses.length) {
         text = mostSensible(guesses, here, engineRef.current)[0].text;
         if (!o.heard) others = guesses.map((x) => x.text).filter((x) => x !== text);

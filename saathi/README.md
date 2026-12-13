@@ -114,11 +114,12 @@ npm run build:saathi        # saathi/dist
 
 ## Tests
 
-`npm run test:saathi`: 953 tests, all passing on 12 December 2026. They include:
+`npm run test:saathi`: 975 tests, all passing on 13 December 2026. They include:
 
 - Zubaani's original 916 tests, run against Saathi's copy of the engine.
 - New tests for orders, bookings, plans and bills: `tests/work.test.ts`.
 - Tests for misheard words and Indian English: `tests/hearing.test.ts`.
+- Tests for unusual wording and for reading the sound again with the shop's names: `tests/phrasings.test.ts`.
 - One test that sends **every example sentence of every trade** to its sample book, checks it is understood, and checks that a yes saves it.
 
 ## Limits, honestly

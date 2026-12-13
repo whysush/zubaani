@@ -48,6 +48,7 @@ export function senseOf(text: string, state: EngineState, ctx: WorkCtx): number 
 /** The order in which to believe them. `sure` is the model's own certainty (0 is certain). */
 export function mostSensible(guesses: Guess[], ctx: WorkCtx, state: EngineState = initialEngine(ctx.preferred)): Guess[] {
   if (guesses.length < 2) return guesses;
-  return clearerAmount(guesses.map((g) => ({ g, n: g.sure + SENSE * senseOf(g.text, state, ctx) - (g.doubt === undefined && !hasIndic(g.text) && guesses.some((x) => hasIndic(x.text)) ? 0.2 : 0) })).sort((a, b) => b.n - a.n).map((x) => x.g));
+  return clearerAmount(guesses.map((g) => ({ g, n: g.sure + TUNE_SENSE.sense * senseOf(g.text, state, ctx) - (g.doubt === undefined && !hasIndic(g.text) && guesses.some((x) => hasIndic(x.text)) ? 0.2 : 0) })).sort((a, b) => b.n - a.n).map((x) => x.g));
 }
 export const SENSE = 0.2; // chosen on the tuning recordings: see scripts/voicebench
+export const TUNE_SENSE = { sense: SENSE };

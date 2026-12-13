@@ -19,6 +19,9 @@ const PHRASES: [RegExp, string][] = [
   [/\bphone\s*(?:pe|pay)\b/gi, 'phonepe'],
   [/\bpay\s*tm\b/gi, 'paytm'],
   [/\bu\s*p\s*i\b/gi, 'upi'],
+  // "together" and "with" are written like sixty
+  [/\bek saath\b(?! (?:sau|hazaar|hazar|rup))/gi, 'ikatthe'],
+  [/\bke saath(?= (?:ek|do|teen|chaar|paanch|chhah|saat|aath|nau|das|bees|pachaas|pachas|sau|dedh|dhai|sava|paune|saadhe|\d+) ?)(?! sau| hazaar)/gi, 'ke sang'],
 ];
 
 // "Ramesh ke, nahi nahi, Kavita ke 1000": the owner changed their mind half-way. When a

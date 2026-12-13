@@ -139,11 +139,25 @@ The right language was chosen for all 50. On 15 clear recordings in each of the 
 wrong, and 41% in Malayalam. Native speakers have not yet checked the 10 languages other
 than Hindi and English.
 
-**Whole sentences, offline** (12 December 2026). 2,620 recordings of sentences kept aside until the end were scored once:
-10 languages, computer-made Indian voices, with simulated shop noise, echo and phone sound. The right card came up for
-**66.1%**, up from 41.7% before this work. With no added noise it was 70.5%; in loud shop noise, 51.7%. For 360 of the
-2,620 (14%), the app offered a wrong card. Nothing is saved until you say yes, so **always check the name and the amount
-first**. These are not real people in real shops: that test is still to be done.
+**Whole sentences, offline** (13 December 2026). 642 recordings of sentences that were written separately and kept sealed
+until the end were scored once: 10 languages, computer-made Indian voices, with simulated shop noise, echo and phone sound.
+The right card came up for **79.1%**, up from 65.7% with the version before, on the same recordings.
+
+| Recordings | Before | Now |
+|---|---|---|
+| Hindi (252) | 71.4% | 82.5% |
+| Indian English (246) | 56.9% | 77.2% |
+| Eight regional languages (144) | 70.8% | 76.4% |
+| Wording never used in training (536) | 64.2% | 78.9% |
+
+A harder test, the same day: 200 new Hindi sentences written separately, half of them deliberately tricky (wishes, corrections
+half-way, part payments, talk that is no entry). Heard offline and scored once, **72.5%** were understood rightly, up from 46.5%
+with the version before. Typed: 75.5%, up from 51%. What they showed has since been worked on, so these are no longer unseen.
+All recordings here are computer-made voices, and no shopkeeper has checked the sentences.
+
+For 82 of the 642 (13%), the app offered a wrong card. Nothing is saved until you say yes, so **always check the name and
+the amount first**. The weakest parts are new customers' names, cash sales in Hindi, and Malayalam (9 of 18). The sentences
+were written by AI and the voices are computer-made: a test with real people in real shops is still to be done.
 
 ## How it works
 
@@ -154,7 +168,8 @@ Typing or Wispr ─┼─► interpret() ─► engine.step() ─► card + voic
 ```
 
 **No LLM is needed.** The sentence is rewritten word by word into common Hinglish words, then rules work out the customer,
-the amount and the direction. The engine is a pure state machine that returns effects, which makes it easy to test.
+the amount and the direction. For wording the rules do not know, a 139 KB model trained for this app (it runs on the device)
+says what kind of sentence it is, and the rules fill in the facts. The engine is a pure state machine that returns effects, which makes it easy to test.
 
 Built with React, TypeScript, Vite and Tailwind CSS. The speech models run on ONNX Runtime Web, in a Web Worker.
 

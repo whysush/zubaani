@@ -4,7 +4,7 @@ import { Lang } from '../src/core/lang/langs';
 
 export type TestCtx = EngineCtx & { apply: (e: Effect[]) => void };
 export function makeCtx(preferred: Lang = 'hi', locked = false): TestCtx {
-  const ctx = { ...seedData(), locked, lockedBalance: false, preferred, now: new Date(2026, 10, 28, 10, 0) } as unknown as TestCtx;
+  const ctx = { ...seedData(+new Date(2026, 10, 28, 10, 0)), locked, lockedBalance: false, preferred, now: new Date(2026, 10, 28, 10, 0) } as unknown as TestCtx;
   ctx.apply = (effects) => {
     for (const e of effects) {
       if (e.type === 'ledger') ctx.ledger = [...ctx.ledger, e.entry];

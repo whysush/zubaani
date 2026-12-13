@@ -560,7 +560,7 @@ function maybeSame(account: NonNullable<Parsed['account']>, ctx: EngineCtx): Cus
 }
 
 const likelyAmount = (d: Draft) => d.amount ?? d.p.amount.value ?? (d.p.item?.price ?? 0) * (d.p.qty ?? 1);
-const askDirection = (lang: Lang, d: Draft): Reply => reply(lang, 'ask', 'addOrOff', { amt: formatINR(likelyAmount(d)) }, {
+export const askDirection = (lang: Lang, d: Draft): Reply => reply(lang, 'ask', 'addOrOff', { amt: formatINR(likelyAmount(d)) }, {
   chips: [{ label: bi(lang, 'add'), value: '+add' }, { label: bi(lang, 'takeOff'), value: '+off' }],
 }, { amt: amountSpeech(lang, likelyAmount(d)) });
 
