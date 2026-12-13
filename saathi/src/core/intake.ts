@@ -9,7 +9,7 @@ import { normalizeName } from './match';
 import { formatINR } from './numbers';
 import { titleCase } from './text';
 import { addDays, dateText, dayStart, daysText, itemFor, Meal, MEALS, MEAL_NAME } from './tiffin';
-import { countChanges, listPrice, MEAL_WORDS, plain, planDays, priceIn, TRADE_WORD, WEEKDAYS, whenIn } from './tiffinTalk';
+import { countChanges, listPrice, MEAL_WORDS, plain, planDays, priceIn, TRADE_WORD, WEEKDAYS, whenIn, EVERYDAY } from './tiffinTalk';
 import { Customer, Source } from './types';
 import { done, say, WorkCtx, yesNo } from './work';
 
@@ -105,7 +105,7 @@ const HOUSE = /\b(?:flat|ghar|house|room|makan|address)\b/i;
 function learn(d: IntakeDraft, at: Step, text: string, ctx: WorkCtx, now: number): IntakeDraft | null {
   const t = plain(figures(text)), next = { ...d }; let got = false;
   const put = (x: Partial<IntakeDraft>) => { const keys = (Object.keys(x) as (keyof IntakeDraft)[]).filter((k) => x[k] !== undefined); if (keys.length) { got = true; for (const k of keys) (next as Record<string, unknown>)[k] = x[k]; } };
-  const no = /^ (?:(?:nahi|nahin|no|none|koi|kuch|aisa|din|any|nothing|special|roz|same|sab|ek jaisa) ?)+(?:hai |nahi )?$/.test(t);
+  const no = /^ (?:(?:nahi|nahin|no|none|koi|kuch|aisa|din|any|nothing|special|roz|same|sab|ek jaisa|upvas|vrat|fast|bhi|ji|hai|rakht[aei]|rakhte|karti|karta|doesn't|does|keep|fasting|days?) ?)+$/.test(t) && /\b(?:nahi|nahin|no|none|nothing|same|sab|roz|doesn't)\b/.test(t);
   const sp = specialDays(t), digits = t.replace(/(?:\+|\b)91(?=\s?[6-9])/, '').replace(/\D/g, '');
   if (at === 'name') { // "Joginder ghar 607": the address after the name goes in its own field
     const f = figures(text), cut = HOUSE.exec(f), a = cut && cut.index > 0 ? addressIn(f.slice(cut.index)) : null;
@@ -120,6 +120,9 @@ function learn(d: IntakeDraft, at: Step, text: string, ctx: WorkCtx, now: number
   if (at === 'name' && next.name && !MEALS.some((m) => MEAL_WORDS[m].test(t))) return got ? next : null;
   if (at !== 'price') put({ meals: mealsIn(t) });
   if (at === 'days' || (!sp.veg && !sp.fast && at !== 'start' && at !== 'special' && at !== 'price' && planDays(t))) put({ days: weekIn(t) });
+  // "har din chahiye khana" answers "which days?", whenever it is said (with the price, "roz" is how they pay)
+  if (at !== 'price' && at !== 'special' && at !== 'name' && !next.days && !planDays(t) && EVERYDAY.test(t) && !/\b(?:nahi|nahin|no|not|mat)\b/.test(t)) put({ days: [0, 1, 2, 3, 4, 5, 6] });
+  else if (at === 'days' && !planDays(t) && EVERYDAY.test(t)) put({ days: [0, 1, 2, 3, 4, 5, 6] });
   if (at === 'start') { const w = whenIn(t, now); put({ start: w.from !== undefined ? Math.max(w.from, dayStart(now)) : undefined }); }
   if (at === 'price' || (next.meals?.length && priceIn(t) && at !== 'days' && at !== 'start')) { const r = ratesIn(t, next.meals ?? []); if (r) put({ rates: { ...next.rates, ...r } }); }
   if (at === 'price') { put({ terms: termsIn(t.replace(/\b(?:per|ek|each) (?:meal|tiffin)\b/g, '')) }); if (/\b(?:haan|han|yes|ok|thik|sahi|wahi|usual)\b/.test(t)) got = true; }
@@ -163,7 +166,9 @@ function show(state: EngineState, x: Intake, ctx: WorkCtx, source: Source, now: 
   return { state: base, reply: say(lang, 'ask', sorry ? `${sorry[0]} ${en}` : en, sorry ? `${sorry[1]} ${hi}` : hi, { form: x }), effects: [] };
 }
 const nextStep = (x: Intake): Step => STEPS.find((s) => s !== 'check' && needs(x.d, s) && !x.asked.includes(s)) ?? 'check';
-function forward(state: EngineState, x: Intake, ctx: WorkCtx, source: Source, now: number): Result {
+function forward(state: EngineState, x: Intake, ctx: WorkCtx, source: Source, now: number, heard = false): Result {
+  // something else was said ("har din chahiye" to "veg or non-veg?"): that is kept, and this question still stands
+  if (heard && (x.at === 'diet' || x.at === 'meals') && needs(x.d, x.at)) return show(state, { ...x, back: undefined }, ctx, source, now);
   const asked = [...new Set([...x.asked, x.at])], y = { ...x, asked, back: undefined };
   return show(state, { ...y, at: x.back && enough(x.d) && !(x.at === 'special' && needs(x.d, 'fastFood')) ? 'check' : nextStep(y) }, ctx, source, now);
 }
@@ -208,6 +213,6 @@ export function intakeStep(state: EngineState, text: string, ctx: WorkCtx, sourc
   const a = learn(x.d, x.at, raw, ctx, now);
   if (!a) return show(state, x, ctx, source, now, x.at === 'phone' ? ['That is not a 10-digit number.', 'Yeh 10 number ka nahi hai.'] : ["I didn't get that.", 'Samajh nahi aaya.']);
   if (x.at === 'name' && a.name && ctx.customers.some((c) => normalizeName(c.name) === normalizeName(a.name!))) return show(state, { ...x, d: { ...a, name: undefined } }, ctx, source, now, [`${a.name} is already a customer. Say the full name.`, `${a.name} pehle se customer hai. Poora naam boliye.`]);
-  return forward(state, { ...x, d: a }, ctx, source, now);
+  return forward(state, { ...x, d: a }, ctx, source, now, true);
 }
 export { DAY_NAME, dayList };

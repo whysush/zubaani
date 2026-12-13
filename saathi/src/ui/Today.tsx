@@ -84,7 +84,7 @@ export function TodayTab({ open, go }: { open: (id: string) => void; go: (where:
     ...(l.on('khata') ? [{ key: 'khata', label: 'Write a payment', done: shop.ledger.length > 0, act: 'money' as const }] : []),
     { key: 'plan', label: 'Start their tiffin plan', done: shop.subscriptions.length > 0, act: 'plan' as const },
     ...(l.on('todo') ? [{ key: 'todo', label: 'Add a to-do', done: shop.tasks.length > 0, act: 'todo' as const }] : []),
-    { key: 'voice', label: 'Say something to Zubaani: tap “Tap to speak”', done: said },
+    { key: 'voice', label: 'Say something to Zubaani: hold “Hold to speak”', done: said },
     ...(l.on('khata') ? [{ key: 'upi', label: 'Add your UPI ID for payment links', done: !!shop.settings.upiId, go: 'settings' as const }] : []),
   ];
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('saathi:start-hidden') === '1'; } catch { return false; } });

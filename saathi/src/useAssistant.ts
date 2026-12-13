@@ -15,12 +15,14 @@ import { builtInSupported, checkPack, downloadEars } from './voice/builtin';
 import { BUNDLED } from './voice/modelStore';
 import { native } from './voice/native';
 import { readAgain, wordsOf } from './voice/readAgain';
-import { declineOffer, HeardBy, MicOutcome, setOnlineSpeech, useHoldToTalk } from './voice/mic';
+import { HeardBy, MicOutcome, setOnlineSpeech, useHoldToTalk } from './voice/mic';
 import { openWhatsApp, statementText } from './statement';
 import { corrected, micPressed, turn as pilotTurn } from './pilot';
+import { askGemini, geminiReady, setScene } from './voice/gemini';
+import { toSentences, Understood } from './core/understand';
 import { checkWispr, wisprAvailable, wisprTranscribe } from './voice/wispr';
 
-export interface QueuedItem { id: string; at: number; text?: string; blob?: Blob; source?: Source }
+export interface QueuedItem { id: string; at: number; text?: string; blob?: Blob; source?: Source; via?: 'mic' }
 
 export interface Assistant {
   reply: Reply | null;
@@ -55,6 +57,8 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   const [engine, setEngine] = useState<EngineState>(() => initialEngine(store.get().settings.lang));
   const engineRef = useRef(engine);
   const [reply, setReply] = useState<Reply | null>(null);
+  const replyRef = useRef(reply);
+  replyRef.current = reply;
   const [heardBy, setHeardBy] = useState<HeardBy | undefined>(); // who turned the last spoken sentence into words
   const [undo, setUndo] = useState<Assistant['undo']>(null);
   const [queue, setQueue] = useState<QueuedItem[]>(loadQueue);
@@ -68,7 +72,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
   const optsRef = useRef(opts);
   optsRef.current = opts;
 
-  const run = useCallback((input0: Input, via: 'mic' | 'text') => {
+  const run = useCallback((input0: Input, via: 'mic' | 'text', said?: string) => {
     lastVia.current = via;
     const mine = ++turn.current;
     store.sync();
@@ -89,6 +93,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
       const hi = 'Mic band hai. Phone mein allow kariye: Settings → Apps → Zubaani → Permissions → Microphone.';
       res0 = { ...res0, reply: { ...res0.reply, en, text: res0.reply.lang === 'hi' ? hi : res0.reply.lang === 'en' ? en : res0.reply.text, speech: res0.reply.lang === 'hi' ? hi : res0.reply.lang === 'en' ? en : res0.reply.speech } };
     }
+    if (said && res0.reply.heard) res0 = { ...res0, reply: { ...res0.reply, heard: said } }; // show the owner's own words, not the app's version of them
     commit(res0, startsFlow, via, mine, d);
   }, []);
 
@@ -119,7 +124,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
       // the mic reopens for 5 s; the ✓/✗ buttons stay visible either way
       setListenWindowUntil(Date.now() + 5000);
       setFocusTick((t) => t + 1); // refocus the Flow box so the reply can be dictated
-      if (lastVia.current === 'mic') micRef.current?.listenFor(5000);
+      // the microphone never opens by itself: the owner holds the button to answer. On iPhones a mic opened without a press heard nothing, and blocked the next press.
     };
     if (store.get().settings.speak && r.speech) speak(r.speech, r.lang).then(afterSpeech);
     else afterSpeech();
@@ -158,7 +163,26 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     setListenWindowUntil(0);
   }, [opts.locked]);
 
+  /** Nothing is being asked: a new sentence may be a new job. */
+  const idle = () => engineRef.current.phase.k === 'idle' && !engineRef.current.work && !engineRef.current.intake && !engineRef.current.prefix;
+  useEffect(() => setScene(() => { const r = engineRef.current.card ?? replyRef.current; return { shop: store.get(), question: idle() ? undefined : r?.en || 'Yes or no?' }; }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** What Gemini made of a sentence: the first job now, the others one after another. An answer to a question is taken as it was said. */
+  const understood = useCallback((u: Understood, source: Source, via: 'mic' | 'text', asked: boolean) => {
+    const [first, ...more] = toSentences(u, new Date(), asked), said = u.transcript.trim();
+    setHeardBy(via === 'mic' ? 'cloud' : undefined);
+    if (more.length) setQueue((q) => [...q, ...more.map((text) => ({ id: Math.random().toString(36).slice(2), at: Date.now(), text, source, via: via === 'mic' ? via : undefined }))]);
+    run({ kind: 'text', text: first ?? said, source, via: via === 'mic' ? 'mic' : 'typed' }, via, said);
+  }, [run]);
+
+  const hold = () => {
+    const l = store.get().settings.lang, en = 'Hold the button while you speak, then let go.', hi = 'Button dabaye rakhiye, boliye, phir chhodiye.';
+    setReply((old) => (old && (old.form || old.tone === 'confirm' || old.tone === 'ask') ? { ...old, hint: l === 'hi' ? hi : en } : { lang: l, tone: 'info', en, text: l === 'hi' ? hi : en }));
+  };
   const onMic = useCallback(async (o: MicOutcome) => {
+    if (o.kind === 'text' && o.understood) { understood(o.understood, optsRef.current.surface, 'mic', !idle()); return; }
+    if (o.kind === 'tapped') { hold(); return; }
+    // the form keeps its question on the screen; what went wrong stands under it
+    if (o.kind === 'error' && replyRef.current?.form) { const l = store.get().settings.lang, q = replyRef.current; setReply({ ...q, hint: o.error === 'denied' ? 'The mic is blocked. Allow it in the browser settings, or type here.' : l === 'hi' ? 'Sunai nahi diya. Button dabaye rakhiye, boliye, phir chhodiye. Type bhi kar sakte hain.' : 'I did not hear that. Hold the button, speak, then let go. You can also type.' }); return; }
     if (o.kind === 'setup') { setListenWindowUntil(0); setVoiceSetup(true); }
     else if (o.kind === 'none') setListenWindowUntil(0);
     else if (o.kind === 'text') {
@@ -189,8 +213,10 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
       const l = store.get().settings.lang;
       const [en, hi] = o.why === 'firefox'
         ? ["Firefox can't hear this language yet. I switched to the built-in voice: please say it again.", 'Firefox yeh bhasha abhi nahi samajhta. Apni awaaz wala model laga diya: dobara boliye.']
+        : o.why === 'switched'
+        ? ['That did not go through. I switched to the other voice service: please say it again.', 'Awaaz nahi pahunchi. Doosri voice service laga di: dobara boliye.']
         : ['The internet dropped. I switched to offline: please say it again.', 'Internet chala gaya. Offline kar diya: dobara boliye.'];
-      setReply({ lang: l, tone: 'info', en, text: l === 'hi' ? hi : en });
+      setReply((old) => (old?.form || old?.tone === 'confirm' || old?.tone === 'ask' ? { ...old, hint: l === 'hi' ? hi : en } : { lang: l, tone: 'info', en, text: l === 'hi' ? hi : en }));
       if (store.get().settings.speak) speak(l === 'hi' ? hi : en, l);
     }
     else {
@@ -199,8 +225,8 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     }
   }, [run]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const onlineSpeech = useShop().settings.onlineSpeech !== false;
-  useEffect(() => { setOnlineSpeech(onlineSpeech); }, [onlineSpeech]);
+  const { onlineSpeech, voiceEngine } = useShop().settings;
+  useEffect(() => { setOnlineSpeech(onlineSpeech !== false, voiceEngine === 'smart'); }, [onlineSpeech, voiceEngine]);
   const mic = useHoldToTalk(onMic, lang);
   useEffect(() => { if (mic.listening) micPressed(); }, [mic.listening]);
   const micRef = useRef(mic);
@@ -235,7 +261,7 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
       queueRef.current = rest; // taken: the next tick must not take it again
       setQueue(rest);
       const text = item.text ?? (item.blob ? await wisprTranscribe(item.blob, [], store.get().settings.lang) : null);
-      if (text) run({ kind: 'text', text, source: item.source ?? optsRef.current.surface }, 'text');
+      if (text) run({ kind: 'text', text, source: item.source ?? optsRef.current.surface }, item.via ?? 'text');
       else say('sayAgain');
     };
     window.addEventListener('online', drain);
@@ -250,14 +276,21 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     return () => clearTimeout(t);
   }, [undo]);
 
-  const send = useCallback((text: string, source: Source, alternatives?: string[], via: 'mic' | 'typed' | 'tap' = 'typed') => {
+  const send = useCallback(async (text: string, source: Source, alternatives?: string[], via: 'mic' | 'typed' | 'tap' = 'typed') => {
     stopSpeaking();
     micRef.current?.cancel();
     setBusy(true);
     if (via !== 'mic') setHeardBy(undefined);
+    // typed or dictated, and nothing is being asked: let Gemini sort it. A tap is already exact.
+    if (via === 'typed' && idle() && !text.startsWith('#') && /\s/.test(text.trim()) && geminiReady()) {
+      const mine = ++turn.current;
+      const u = await askGemini({ text });
+      if (mine !== turn.current) { setBusy(false); return; } // something newer happened meanwhile
+      if (u) { understood({ ...u, transcript: text }, source, 'text', false); setBusy(false); return; }
+    }
     run({ kind: 'text', text, source, alternatives, via }, 'text');
     setBusy(false);
-  }, [run]);
+  }, [run, understood]);
 
   const doUndo = useCallback(() => {
     if (!undo) return;
@@ -271,6 +304,6 @@ export function useAssistant(opts: { locked: boolean; surface: Source; onNavigat
     reply, heardBy, busy, engine, undo, queue, locked: opts.locked, mic, listenWindowUntil, focusTick,
     send, raw: (i) => run(i, 'text'), doUndo,
     dismiss: () => { turn.current++; stopSpeaking(); micRef.current?.cancel(); setReply(null); if (engineRef.current.phase.k !== 'idle' || engineRef.current.work || engineRef.current.intake) { engineRef.current = initialEngine(store.get().settings.lang); setEngine(engineRef.current); } setListenWindowUntil(0); },
-    queueOffline, voiceSetup, closeVoiceSetup: () => { declineOffer(); setVoiceSetup(false); },
+    queueOffline, voiceSetup, closeVoiceSetup: () => setVoiceSetup(false),
   };
 }

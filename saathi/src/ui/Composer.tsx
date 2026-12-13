@@ -40,7 +40,7 @@ export function Composer({ source = 'app' }: { source?: Source }) {
     window.clearTimeout(timer.current);
     if (looks && shop.settings.autoSendFlow) timer.current = window.setTimeout(() => submit(value), 900);
   };
-  // On a phone the dock is one big "Tap to speak" button; the keyboard button opens the text box.
+  // On a phone the dock is one big "Hold to speak" button; the keyboard button opens the text box.
   const [typing, setTyping] = useState(false);
   const hint = yesNo && (listening || a.reply) ? 'Say “haan” or “nahi”, or tap' : dictated && shop.settings.autoSendFlow ? 'Sending…' : `Speak or type: “${examplesFor(shop.profile)[0]}”`;
   if (!typing) {

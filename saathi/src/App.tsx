@@ -218,7 +218,7 @@ function SidePanel({ onPick }: { onPick: () => void }) {
       {sample && <button data-testid="reset-sample" onClick={() => { a.dismiss(); store.reset(); onPick(); }} className="mt-4 self-start text-[15px] text-muted underline underline-offset-[3px]">Start the sample again</button>}
       {!sample && <button data-testid="try-sample" onClick={() => { a.dismiss(); store.setMode('sample'); onPick(); }} className="btn-main btn-big mt-7 self-start px-7">Try the sample business</button>}
       {sample && <button data-testid="own-setup" onClick={() => { a.dismiss(); store.setMode('own'); }} className="btn-main btn-big mt-7 self-start px-7">Go to my own business</button>}
-      <p className="mt-6 text-[13px] text-muted">In Chrome and Edge, speech goes to Google's speech service while you are online (you can turn this off in Settings). In Firefox, Firefox's own speech model is used where it has one, and it runs on this computer. Offline, it is turned into text on this computer and nothing is uploaded.</p>
+      <p className="mt-6 text-[13px] text-muted">In Chrome and Edge, speech goes to Google's speech service while you are online (you can turn this off in Settings). If Smart voice is set up, Google's Gemini can hear it instead. Without Smart voice, Firefox uses its own speech model where it has one, and it runs on this computer. Offline, it is turned into text on this computer and nothing is uploaded.</p>
     </aside>
   );
 }

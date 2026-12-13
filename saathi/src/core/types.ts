@@ -143,6 +143,7 @@ export interface Settings {
   bubble?: boolean;       // Android: floating mic over other apps
   lockMic?: boolean;      // Android: mic notification on the lock screen
   onlineSpeech?: boolean; // Android: Google's recogniser while online, the offline models otherwise (unset: on)
+  voiceEngine?: 'standard' | 'smart'; // who hears first: the browser's (or phone's) Google recogniser (unset), or Gemini. The other one is the fallback
   autoSendFlow: boolean;
   speak: boolean;
   lockedBalance: boolean; // allow hearing a balance on the lock screen (off by default)

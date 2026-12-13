@@ -3,7 +3,7 @@
 // reads best), and a few spoken spellings of payment apps become one word.
 import { toHinglish } from './hinglish';
 import { englishDigits, englishOf, mended, readOut } from './indianEnglish';
-import { URDU_NAMES } from './commonNames';
+import { COMMON_NAMES, URDU_NAMES } from './commonNames';
 import { plainly } from './phrases';
 import { unslip } from './lang/slips';
 import { hasIndic, hasUrdu, oneSign } from './text';
@@ -37,6 +37,21 @@ function lastWord(text: string, names: Named[]): string {
 }
 
 const KHANA = /\b(veg|vej|veggie|vegetarian|jain|upva?as ka|vrat ka|ghar ka|lunch ka|dinner ka|din ka|rat ka|raat ka|ko|se|roz|aaj|kal|subah|shaam|sham|raat|extra) khan(?= (?:de|den[aei]|do|dijiye|bhej\w*|chahiy?e\w*|lag\w*|ban\w*|khat\w*|khay\w*|le|leg\w*|lena|len|lete|leti|nahi|nahin|mat|band|shuru|chalu|pahu\w*|deliver\w*|hai)\b)/gi;
+const FIRST = new Set(COMMON_NAMES.map((n) => n.toLowerCase()));
+const NOT_FIRST = /^(?:ka|ki|ke|ko|ne|se|par|pe|din|roz|aaj|kal|parso|raat|subah|shaam|sham|dopahar|lunch|dinner|veg|nonveg|jain|time|extra|ek|do|teen|aur|bhi|har|sabka|sabko|uska|unka|iska|mera|hamara|ghar|garam|thanda|accha|achha|poora|pura|baaki|kitna|kitne|wala|abhi|ab|phir|tak|hai|zyada|kam|naya|band|sirf|bas)$/i;
+/** Speech services write "khana" as the surname Khan. It is a person only after a first name ("Farah Khan"), with ji,
+ *  or when something is done to or by them ("Khan ko", "Khan ka lunch"). */
+export function foodNotName(text: string, names: Named[] = []): string {
+  const mine = new Set(names.flatMap((n) => [n.name, ...(n.aliases ?? [])]).filter((n) => /\bkhan\b/i.test(n)).map((n) => n.split(' ')[0].toLowerCase()));
+  const others = new Set(names.map((n) => n.name.split(' ')[0].toLowerCase()).filter((n) => !mine.has(n)));
+  // "Neha ka Khan band karo": what belongs to somebody, or is given to them, is food
+  text = text.replace(/\b(ka|ki|ke|ko) khan\b(?! (?:ji|jee|sahab|saab|saheb|madam|bhai|uncle|aunty|didi|ko|ka|ki|ke|ne|aur)\b)/gi, '$1 khana');
+  return text.replace(/(?:([\p{L}\p{M}]+) )?\bkhan\b(?! (?:ji|jee|sahab|saab|saheb|madam|bhai|uncle|aunty|didi|ko|ka|ki|ke|ne|se|aur)\b)(?= (?:[\p{L}\p{M}]+ )?(?:de|den[aei]|do|dijiye|dedo|bhej\w*|chahiy?e\w*|lag\w*|ban\w*|bhi|pak\w*|khat\w*|khay\w*|khila\w*|le|leg\w*|len[ai]|len|lete|leti|mat|band|shuru|chalu|start\w*|pahu\w*|deliver\w*|mil\w*|taiyar|tayyar|ready|pack)\b)/giu, (all, before?: string) => {
+    if (before && !NOT_FIRST.test(before) && !others.has(before.toLowerCase()) && (mine.has(before.toLowerCase()) || FIRST.has(before.toLowerCase()))) return all;
+    return `${before ? `${before} ` : ''}khana`;
+  });
+}
+
 /** `lang` is the shop's language: Marathi is also written in Devanagari, and must reach the engine as it was said. */
 export function prepare(said: string, names: Named[] = [], lang = 'hi'): string {
   const text = hasIndic(said) ? unslip(oneSign(said), lang) : said;
@@ -49,7 +64,7 @@ export function prepare(said: string, names: Named[] = [], lang = 'hi'): string 
   let t = lang === 'mr' ? text : toHinglish(englishOf(meal, names) ?? mended(meal, names), names);
   for (const [re, to] of PHRASES) t = t.replace(re, to);
   // iPhone writes "veg khana dena hai" as "vej Khan dena hai": after a food or time word, and before "give / send / want", it is food
-  t = t.replace(KHANA, '$1 khana');
+  t = foodNotName(t.replace(KHANA, '$1 khana'), names);
   t = lastWord(t.replace(/\s+/g, ' ').trim(), names);
   return hasIndic(t) ? t : plainly(englishDigits(readOut(t)), names);
 }

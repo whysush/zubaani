@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decode, melFeatures, parseVocab } from '../src/voice/features';
-import { joinPieces, shouldStop, watchSpeech } from '../src/voice/listen';
+import { joinPieces, shouldStop, watchSpeech, whoHears } from '../src/voice/listen';
 import { packFiles, packMB } from '../src/voice/modelStore';
 import { chooseVoice } from '../src/voice/voices';
 import { letterIds, voiceText } from '../src/voice/voiceText';
@@ -107,4 +107,9 @@ test('a frozen page is not a pause', () => {
 
 test('a quiet laptop microphone is still speech', () => {
   between(stopsAt('tap', [[500, -80], [2000, -50], [5000, -80]]), 3800, 4100);
+});
+test('the browser hears first, then Gemini, then the device; Smart puts Gemini first', () => {
+  const hears = (smart: boolean, browser: boolean, gemini: boolean) => whoHears({ smart, browser, gemini });
+  assert.deepEqual([hears(false, true, true), hears(false, false, true), hears(false, false, false)], ['browser', 'gemini', 'device']);
+  assert.deepEqual([hears(true, true, true), hears(true, true, false), hears(true, false, false)], ['gemini', 'browser', 'device']);
 });

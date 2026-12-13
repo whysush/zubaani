@@ -18,8 +18,11 @@ cannot see it. Clearing the browser's data deletes the book, so the app asks for
 
 - **Built-in voice:** the sound is recorded in memory, turned into text on the device, and dropped at once. It is never
   written to storage and never sent anywhere.
-- **The browser's own recognition** (Chrome, Edge, Safari), used only when the built-in voice is not downloaded: the
-  browser may send the sound to its maker, under the browser's own policy.
+- **The browser's own recognition** (Chrome, Edge, Safari), used first while online: the browser may send the sound to
+  its maker, under the browser's own policy.
+- **Google Gemini**, on the public website or with a key: used when the browser cannot hear, or first if "Smart" is chosen
+  in Settings → Voice typing. The sound, and the customers' names and plans, go to Google. Typed sentences are sorted
+  the same way. Phone numbers, addresses and dues are not sent. Turn it off in Settings → Online understanding.
 - **Wispr Flow API**: only on a self-hosted server with `WISPR_API_KEY` set; the sound and the shop's names are sent to
   Wispr. Off by default, and impossible on the public website.
 - The submission proposed keeping audio for seven days. **The app keeps none**, which is stricter; there is no audio to

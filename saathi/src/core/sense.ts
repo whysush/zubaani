@@ -40,6 +40,9 @@ export function senseOf(text: string, state: EngineState, ctx: WorkCtx): number 
   if (LATER.test(en) && !/\b(?:remind|yaad|call|phone|milna|meet)\b/i.test(said)) n = 1;
   if (/^New account:/.test(en) && !NEW.test(said)) n = 0.5;
   if (/^(?:Whose account|No customer called|Which item|What is ')/.test(en)) n = 0.8;
+  // a new customer's plan, with the name heard, is worth more than a guess without a name
+  if (tone === 'ask' && r.form && !/^Who is this/.test(en)) n = 2.2;
+  if (/^Who is this tiffin for/.test(en)) n = 0.9;
   // one of the shop's own people is named
   if (said.split(/\s+/).some((w) => w.length > 2 && bestScore(w, names) >= 0.85)) n += 1;
   return n;

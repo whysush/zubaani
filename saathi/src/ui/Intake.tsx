@@ -1,5 +1,6 @@
 // The new-customer form under the question. It asks one thing at a time and shows the box for that thing: the seven
 // days, the address, the price. A spoken answer and a tapped one fill the same fields; a filled line opens again on a tap.
+import { MicButton } from './Assistant';
 import { useState } from 'react';
 import { useShop } from '../store';
 import { useAssistantCtx } from '../useAssistant';
@@ -32,7 +33,8 @@ export function IntakeForm({ x }: { x: Intake }) {
   return (
     <div data-testid="intake" data-step={x.at} className="mt-4">
       {x.at !== 'check' && <div className="mb-4 h-1 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-ink transition-all" style={{ width: `${((at + 1) / STEPS.length) * 100}%` }} /></div>}
-      {x.at !== 'check' && <div className="rounded-[24px] bg-fill p-4"><Control key={x.at} x={x} go={go} /></div>}
+      {x.at !== 'check' && <div className="rounded-[24px] bg-fill p-4"><Control key={x.at} x={x} go={go} />
+        {!a.mic.listening && !a.mic.opening && !a.mic.thinking && <p data-testid="intake-voice" className="mt-3 text-center text-[14px] text-muted">Or hold the mic, say it, and let go.</p>}</div>}
       {rows.length > 0 && (
         <ul className={`rounded-[22px] ${x.at === 'check' ? 'bg-fill px-4' : 'mt-3 px-1'}`}>
           {rows.map((r) => (
@@ -77,8 +79,10 @@ function Control({ x, go }: { x: Intake; go: (c: string) => void }) {
     return (
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="mb-1.5 text-[14px] text-muted">{{ name: 'Name', address: 'Address', phone: 'Phone number' }[x.at]}</div>
+        <div className="flex items-center gap-2"><div className="min-w-0 flex-1">
         {x.at === 'address' ? <textarea {...box} rows={2} maxLength={120} placeholder="Flat 302, Sai Residency, near the temple" onChange={(e) => setText(e.target.value)} className={`${box.className} resize-none`} />
           : <input {...box} type={x.at === 'phone' ? 'tel' : 'text'} inputMode={x.at === 'phone' ? 'tel' : 'text'} autoComplete="off" maxLength={x.at === 'phone' ? 16 : 60} placeholder={x.at === 'phone' ? '98765 43210' : 'Rahul Mehta'} onChange={(e) => setText(e.target.value)} />}
+        </div><MicButton source="app" size={56} /></div>
         {hint}{next(ok, submit)}
       </form>
     );

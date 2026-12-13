@@ -1,8 +1,11 @@
 // Downloading, trying and removing the built-in voice models.
+import { store, useShop } from '../store';
 import { useAssistantCtx } from '../useAssistant';
 import { T, useT } from '../useT';
 import { builtInSupported, cancelDownload, download, downloadEars, earsFor, partner, PackState, removeDownload, usePack } from '../voice/builtin';
 import { packMB, PackId } from '../voice/modelStore';
+import { useGemini } from '../voice/gemini';
+import { browserSpeech } from '../voice/mic';
 import { speak } from '../voice/speak';
 import { Lang } from '../core/lang/langs';
 import { msg } from '../core/lang/messages';
@@ -75,10 +78,36 @@ function PackRow({ id, title, help }: { id: PackId; title: React.ReactNode; help
   );
 }
 
+/** Standard: Google's recogniser in the browser or phone. Smart: Gemini. Each one steps in for the other. */
+function EngineChoice() {
+  const { settings } = useShop(), gemini = useGemini(), online = browserSpeech() === 'online';
+  const smartOk = gemini === 'on';
+  const chosen = online && settings.onlineSpeech === false ? undefined : smartOk && (settings.voiceEngine === 'smart' || !online) ? 'smart' : online ? 'standard' : undefined;
+  const rows = [
+    ['standard', 'Standard', online ? 'Fast, for everyday use' : 'Works in Chrome and Edge, not in this browser', online],
+    ['smart', 'Smart', smartOk ? 'Better with long or mixed sentences' : gemini === 'refused' ? 'The key was not accepted' : 'Turn on Online understanding first', smartOk],
+  ] as const;
+  return (
+    <div role="radiogroup" aria-label="Voice recognition" className="border-b border-line p-4">
+      <div className="font-semibold">Voice recognition</div>
+      <div className="text-sm text-muted">If one is not available, the other takes over. Both use Google's online services.</div>
+      {rows.map(([id, title, sub, ok]) => (
+        <button key={id} role="radio" data-testid={`engine-${id}`} aria-checked={chosen === id} disabled={!ok}
+          onClick={() => store.update((d) => ({ ...d, settings: { ...d.settings, voiceEngine: id, ...(online && { onlineSpeech: true }) } }))}
+          className="mt-2 flex min-h-[52px] w-full items-center gap-3 text-start disabled:opacity-50">
+          <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${chosen === id ? 'border-ink' : 'border-muted'}`}>{chosen === id && <span className="h-2.5 w-2.5 rounded-full bg-ink" />}</span>
+          <span><span className="block">{title}</span><span className="block text-sm text-muted">{sub}</span></span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function VoiceSettings() {
   const { lang } = useT();
   return (
     <div className="border-t border-line [&>li]:border-b [&>li]:border-line [&>li]:!px-0">
+      <EngineChoice />
       {builtInSupported() && earsFor(lang).map((l) => <PackRow key={l} id={l} title={<><T k="voiceTitle" />: {langInfo(l).name}</>} help={<T k="voiceHelp" below />} />)}
       {builtInSupported() && (lang === 'hi' || lang === 'en') && <PackRow id="voice" title={<T k="naturalVoice" />} help={<T k="naturalHelp" below />} />}
       <div className="p-4 text-sm">

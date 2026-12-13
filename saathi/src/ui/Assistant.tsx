@@ -95,7 +95,7 @@ export function FlowInput({ source, compact = false }: { source: Source; compact
   );
 }
 
-/** Tap to speak (it stops by itself after a pause), or hold while speaking. */
+/** Hold while speaking, and let go. From the keyboard, Enter starts it and Enter ends it. */
 export function MicButton({ size = 52, source, pill = false }: { size?: number; source?: Source; pill?: boolean }) {
   const a = useAssistantCtx();
   const { listening, opening, thinking } = a.mic;
@@ -121,7 +121,7 @@ export function MicButton({ size = 52, source, pill = false }: { size?: number; 
         if (e.button > 0) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        if (a.mic.active()) { downAt.current = 0; a.mic.stop(); return; } // a second tap ends it
+        if (a.mic.active()) { downAt.current = 0; a.mic.stop(); return; } // started from the keyboard
         downAt.current = performance.now();
         begin();
       }}
@@ -140,7 +140,7 @@ export function MicButton({ size = 52, source, pill = false }: { size?: number; 
     >
       {(thinking || opening) && <span className={`absolute -inset-1 animate-spin border-2 border-line border-t-ink ${pill ? 'rounded-full opacity-60' : 'rounded-full'}`} />}
       <Icon name="mic" size={24} />
-      {pill && <span>{thinking ? 'Working it out…' : listening ? 'Listening… tap to stop' : opening ? 'Starting the mic…' : 'Tap to speak'}</span>}
+      {pill && <span>{thinking ? 'Working it out…' : listening ? 'Listening… let go when done' : opening ? 'Keep holding…' : 'Hold to speak'}</span>}
     </button>
   );
 }
@@ -178,7 +178,7 @@ export function ListeningScreen() {
           <Icon name="mic" size={24} className="relative" />
         </button>
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] text-muted">{opening && !listening ? 'Starting the mic…' : 'Listening… tap to stop'}</div>
+          <div className="text-[13px] text-muted">{opening && !listening ? 'Keep holding…' : 'Listening… let go when done'}</div>
           <div data-testid="interim" className="line-clamp-2 text-[20px] font-medium leading-snug">
             {words ? <>{cut > 0 ? words.slice(0, cut + 1) : ''}<span className="text-[#9A9A9A]">{cut > 0 ? words.slice(cut + 1) : words}</span></> : <span className="text-[#B5B5B5]">Say it in your language…</span>}
           </div>
@@ -262,7 +262,7 @@ export function AssistantCard({ source }: { source: Source }) {
         <div className="text-[26px] font-bold leading-tight tracking-[-0.01em]">{r.en}</div>
         {r.text !== r.en && <div lang={langInfo(r.lang).bcp47} dir={langInfo(r.lang).rtl ? 'rtl' : 'ltr'} className="mt-2 text-[15px] leading-snug text-muted">{r.text}</div>}
       </div>
-      {r.hint && tone === 'confirm' && <div data-testid="card-hint" className="mt-2 text-[15px] text-muted">{r.hint}</div>}
+      {r.hint && (tone === 'confirm' || tone === 'ask' || r.form) && <div data-testid="card-hint" className="mt-2 text-[15px] text-muted">{r.hint}</div>}
       {r.form && <IntakeForm key={r.form.at} x={r.form} />}
       {!!r.changes?.length && (
         <dl data-testid="changes" className="mt-4 rounded-[22px] bg-fill px-4">

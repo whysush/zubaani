@@ -63,3 +63,9 @@ export function shouldStop(mode: Mode, w: SpeechWatch, now: number, startedAt: n
   if (t >= MAX_MS) return true;
   return w.heard() ? w.silentFor() >= AFTER_SPEECH : t >= NOBODY;
 }
+
+/** Who hears the next sentence. Standard: the browser's online recogniser, then Gemini, then the device. Smart: Gemini first. */
+export function whoHears(o: { smart: boolean; browser: boolean; gemini: boolean }): 'browser' | 'gemini' | 'device' {
+  if (o.gemini && (o.smart || !o.browser)) return 'gemini';
+  return o.browser ? 'browser' : 'device';
+}

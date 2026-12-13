@@ -31,6 +31,7 @@ import { CustomerPlans } from './Tiffin';
 import { DietFields } from './Intake';
 import { fastOff, onDays } from '../core/diet';
 import { IntakeDraft } from '../core/intake';
+import { hasSharedKey, setGeminiKey, turnOnShared, useGemini } from '../voice/gemini';
 import { openWhatsApp, statementText } from '../statement';
 
 const when = (ts?: number) => ts ? new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -161,6 +162,20 @@ function Nicknames({ id }: { id: string }) {
       </div>
       {taken && <div role="alert" className="mt-1 text-sm text-red-700">{t('samePerson')}</div>}
     </div>
+  );
+}
+
+/** The Gemini key: kept in this browser only, never in a backup. */
+function GeminiSettings() {
+  const state = useGemini(), [v, setV] = useState('');
+  return (
+    <form className="card space-y-3" onSubmit={(e) => { e.preventDefault(); if (v.trim()) { setGeminiKey(v); setV(''); } }}>
+      <p className="text-[14px] text-muted">Understands free sentences and mixed languages better. What you say or type, and your customers' names and plans, are sent to Google. Phone numbers, addresses and dues are not. Offline, the voice on this device is used.</p>
+      {state === 'refused' && <p role="alert" className="text-[14px] text-red-700">Google did not accept this key. Paste another one.</p>}
+      {state === 'off' && hasSharedKey && <button type="button" data-testid="gemini-shared" onClick={turnOnShared} className="btn-main w-full">Turn on</button>}
+      {(state === 'refused' || (state === 'off' && !hasSharedKey)) && <><Field label="Gemini API key">{(id) => <input id={id} data-testid="gemini-key" type="password" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} className="field" />}</Field><button disabled={!v.trim()} className="btn-main w-full">Turn on</button></>}
+      {state !== 'off' && <button type="button" data-testid="gemini-off" onClick={() => setGeminiKey('')} className="btn-line w-full">{hasSharedKey ? 'Turn off' : 'Turn off and forget the key'}</button>}
+    </form>
   );
 }
 
@@ -376,6 +391,7 @@ export function ReviewTab() {
 }
 
 export function SettingsTab() {
+  const gemini = useGemini();
   const shop = useShop();
   const { t, lang } = useT();
   const [copied, setCopied] = useState(false);
@@ -450,7 +466,7 @@ export function SettingsTab() {
         {native && <Toggle on={!!shop.settings.bubble} title={t('bubble')} onClick={async () => put({ bubble: (await native!.setBubble({ on: !shop.settings.bubble })).on })} />}
       </Group>
       <Group title="Voice, payments and PIN">
-        {([['Voice typing', 'Download once, then it works offline', <VoiceSettings key="v" />], ['UPI and shop name', shop.settings.upiId || 'Add your UPI ID for payment links', <ShopSettings key="s" />], ['PIN lock', 'For backups, exports and erasing data', <LockCard key="l" />]] as const).map(([title, sub, body]) => (
+        {([['Online understanding (Gemini)', gemini === 'on' ? 'On: voice and sentences go to Google' : gemini === 'refused' ? 'Google refused the key' : hasSharedKey ? 'Off' : 'Off: add a key to turn it on', <GeminiSettings key="g" />], ['Voice typing', 'Standard, Smart or offline', <VoiceSettings key="v" />], ['UPI and shop name', shop.settings.upiId || 'Add your UPI ID for payment links', <ShopSettings key="s" />], ['PIN lock', 'For backups, exports and erasing data', <LockCard key="l" />]] as const).map(([title, sub, body]) => (
           <details key={title}>
             <summary className="flex min-h-[60px] cursor-pointer list-none items-center gap-3 py-2.5">
               <span className="min-w-0 flex-1"><span className="block text-[17px]">{title}</span><span className="block truncate text-[14px] text-muted">{sub}</span></span>
@@ -501,7 +517,7 @@ export function SettingsTab() {
       <button data-testid="start-empty" onClick={async () => { if (confirm(t('eraseSure')) && (await askPin('erase'))) store.startEmpty(); }} className="block w-full rounded-[22px] bg-fill px-4 py-4 text-start">
         <span className="block text-[17px] font-bold">Clear all data</span><span className="block text-[14px] text-muted">Cannot be undone</span>
       </button>
-      <p className="text-center text-[13px] text-muted">Zubaani · everything stays on this phone</p>
+      <p className="text-center text-[13px] text-muted">{gemini === 'on' ? 'Zubaani · your book stays on this phone; what you say goes to Google Gemini' : 'Zubaani · everything stays on this phone'}</p>
     </div>
   );
 }

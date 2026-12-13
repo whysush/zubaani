@@ -1,27 +1,30 @@
 // The microphone button. Tap it, speak, and it stops by itself (or hold it while speaking).
 // What turns speech into text, in this order:
-//   the Android app's recogniser → the built-in model (once downloaded; works in every
-//   browser, offline, and the sound never leaves the device) → the browser's own
-//   (Chrome, Edge, Safari) → our server's Wispr key. With none of these, the app
-//   offers to download the built-in model.
+//   Google's recogniser while online (Chrome, Edge, Safari and the Android app) → Gemini,
+//   if it has a key → the built-in model (once downloaded; works offline, and the sound
+//   never leaves the device) → our server's Wispr key. With "Smart" chosen in Settings,
+//   Gemini comes first. With none of these, the app offers to download the built-in model.
 import type { Heard } from './features';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lang, langInfo } from '../core/lang/langs';
 import { builtInSupported, checkPack, downloadEars, packState, partner, transcribe, warmUp } from './builtin';
 import { SAMPLE_RATE } from './features';
-import { HOLD_MAX_MS, joinPieces, MAX_MS, Mode, shouldStop, SpeechWatch, watchSpeech } from './listen';
+import { HOLD_MAX_MS, joinPieces, MAX_MS, Mode, shouldStop, SpeechWatch, watchSpeech, whoHears } from './listen';
 import { native, NativeResult } from './native';
+import { askGemini, geminiReady } from './gemini';
+import type { Understood } from '../core/understand';
 import { wisprAvailable } from './wispr';
 
 /** Who turned the sound into words. 'browser' and 'cloud' send the sound off the phone. */
 export type HeardBy = 'device' | 'phone' | 'browser' | 'cloud';
 export type MicError = 'short' | 'quiet' | 'clipping' | 'noisy' | 'empty' | 'unsupported' | 'denied' | 'nomic' | 'hearFailed';
 export type MicOutcome =
-  | { kind: 'text'; text: string; alternatives: string[]; heard?: Heard[]; blob?: Blob; by?: HeardBy } // `heard`: what each of the app's own models wrote
+  | { kind: 'text'; text: string; alternatives: string[]; heard?: Heard[]; blob?: Blob; by?: HeardBy; understood?: Understood } // `heard`: what each of the app's own models wrote
   | { kind: 'error'; error: MicError; offer?: boolean } // offer: the built-in voice may do better
   | { kind: 'offline'; blob?: Blob }
-  | { kind: 'retry'; why?: 'internet' | 'firefox' } // the online recogniser dropped (or Firefox's has no model for this language): the built-in voice from now, say it again
+  | { kind: 'retry'; why?: 'internet' | 'firefox' | 'switched' } // the online recogniser dropped ('switched': another online one takes over; or Firefox's has no model for this language): the built-in voice from now, say it again
   | { kind: 'setup' } // nothing here can hear yet: offer the built-in voice
+  | { kind: 'tapped' } // a short tap: say that the button has to be held
   | { kind: 'none' }; // nobody answered the "yes or no?" window: say nothing
 
 type SR = {
@@ -47,26 +50,23 @@ const ANSWER_MS = 8000; // the recogniser takes a moment to start, and stops by 
 let lastEnd: Promise<void> = Promise.resolve(); // when the previous recogniser has let go of the microphone
 
 const AFTER_RELEASE = 300; // people let go while still saying the last word
-export const HOLD_MS = 600; // a shorter press is a tap
+export const HOLD_MS = 350; // a shorter press is a tap
 const QUIET_DBFS = -45;
 
 interface Session {
   mode: Mode; windowMs: number; t0: number; opening: boolean; closed: boolean; timer?: number;
-  own: boolean; lang: Lang; watch: SpeechWatch;
+  own: boolean; gemini?: boolean; lang: Lang; watch: SpeechWatch;
   local?: boolean;         // Firefox's recogniser, which runs on the computer
   alone: boolean;          // the browser's recogniser has the microphone to itself
   letGo?: boolean;         // the held button has been released
   onTap?: () => void;      // it turned out to be a tap, not a hold
   over?: boolean;          // the recogniser has ended
   rec?: SR; stream?: MediaStream; recorder?: MediaRecorder; chunks: Blob[];
-  finals: string[]; live: string; alts: string[]; avgDb?: number; unlisten?: () => void;
+  finals: string[]; live: string; lives?: string[]; alts: string[]; avgDb?: number; unlisten?: () => void;
   error?: string; micError?: MicError; ended?: () => void; nativeResult?: NativeResult;
 }
 
 const canOffer = (lang: Lang) => builtInSupported() && packState(lang).status !== 'ready';
-/** Laptops: the built-in voice comes first. Once its card has been closed, or a download fails, the browser's is used. */
-let offered = false;
-export const declineOffer = () => { offered = true; };
 
 const micErrorOf = (e: unknown): MicError => {
   const name = (e as Error)?.name;
@@ -99,7 +99,10 @@ async function toPcm(chunks: Blob[]): Promise<Float32Array> {
 // recogniser but it never works, and Firefox has none: they stay offline.
 let preferOnline = true;
 let onlineDownUntil = 0;
-export const setOnlineSpeech = (on: boolean) => { preferOnline = on; };
+let smartFirst = false;
+export const setOnlineSpeech = (on: boolean, smart = false) => { preferOnline = on; smartFirst = smart; };
+/** Online speech turned off in Settings: the sound goes to nobody, Gemini included. */
+const mayAskGemini = () => geminiReady() && (preferOnline || browserSpeech() !== 'online');
 const isBrave = () => typeof navigator !== 'undefined' && 'brave' in navigator;
 const isFirefox = () => typeof navigator !== 'undefined' && /\b(?:firefox|fxios)\//i.test(navigator.userAgent);
 /** The browser's own recogniser: Chrome, Edge and Safari send speech online; Firefox's runs on the computer. Brave's does not work. */
@@ -132,7 +135,8 @@ const useBrowser = (bcp47: string) => {
   if (!preferOnline || !k) return false;
   return k === 'local' ? localAvail.get(bcp47) === 'available' : navigator.onLine && Date.now() > onlineDownUntil;
 };
-const piecesAreLate = () => /Firefox\//.test(navigator.userAgent) || !!native;
+const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari\//.test(navigator.userAgent) && !/Chrom/.test(navigator.userAgent)); // their recording cannot be read until it is complete
+const piecesAreLate = () => /Firefox\//.test(navigator.userAgent) || isApple() || !!native;
 // (The Android app too: decoding the whole recording again every quarter second is slow in its
 // web view, so the end of a sentence was noticed a second late. The live level is enough there.)
 
@@ -163,6 +167,14 @@ function finishRecording(s: Session): Promise<void> {
     setTimeout(done, 2000);
     r.stop();
   });
+}
+
+/** The same sound at a normal loudness; null when there is nothing but silence. */
+function louder(pcm: Float32Array): Float32Array | null {
+  let peak = 0; for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+  if (peak < 0.002) return null;
+  const gain = Math.min(25, 0.8 / peak);
+  return gain <= 1.2 ? pcm : pcm.map((v) => v * gain);
 }
 
 const STEP = SAMPLE_RATE / 50; // 20 ms
@@ -235,6 +247,16 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
         const pcm = await toPcm(s.chunks);
         measure(s, pcm); // including the end, which the last check had not seen
         if (mine !== epoch.current) return;
+        // a quiet voice on a phone is still a voice: it is made louder, and Gemini decides whether there are words in it
+        const loud = louder(pcm);
+        if (s.gemini && loud && (s.watch.heard() || (!auto && pcm.length > SAMPLE_RATE * 0.4))) {
+          const u = await askGemini({ pcm: loud });
+          if (mine !== epoch.current) return;
+          if (u?.transcript.trim()) { tell({ kind: 'text', text: u.transcript.trim(), alternatives: [], by: 'cloud', understood: u }); return; }
+          if (u) { tell(auto ? { kind: 'none' } : { kind: 'error', error: 'empty' }); return; }
+        }
+        // Gemini did not answer, and there is no model here: the next tap uses the browser's own
+        if (s.gemini && packState(s.lang).status !== 'ready') { tell(auto ? { kind: 'none' } : s.watch.heard() ? { kind: 'retry', why: 'switched' } : { kind: 'error', error: 'quiet' }); return; }
         const heard = auto && !s.watch.heard() ? [] : await transcribe(pcm, s.lang);
         if (heard.length) tell({ kind: 'text', text: heard[0].text, alternatives: [], heard, by: 'device' });
         else if (auto) tell({ kind: 'none' });
@@ -264,6 +286,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       const [text = '', ...alternatives] = r.alternatives;
       if (text) tell({ kind: 'text', text, alternatives, by: 'phone' });
       else if (auto || r.error === 'cancelled') tell({ kind: 'none' });
+      else if (r.error === 'network' && mayAskGemini()) { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry', why: 'switched' }); }
       else if (r.error === 'network' && builtInSupported()) { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry' }); }
       else if (r.error === 'network') tell({ kind: 'offline' });
       else tell({ kind: 'error', error: r.error === 'unsupported' ? 'unsupported' : 'empty' });
@@ -278,8 +301,12 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       if (packState(s.lang).status === 'ready') { tell({ kind: 'retry', why: 'firefox' }); return; }
     }
     const broken = s.error === 'service-not-allowed' || s.error === 'language-not-supported' || (s.error === 'network' && navigator.onLine);
-    if (text) tell({ kind: 'text', text, alternatives: s.alts, blob, by: 'browser' });
+    // the recogniser may swap a name at the last moment ("Soma" became "time"): what it showed before is a guess too, if it is as long
+    const long = text.split(/\s+/).length, shown = (s.lives ?? []).filter((x) => x !== text && x.split(/\s+/).length === long && !s.alts.includes(x)).reverse().slice(0, 2);
+    if (text) tell({ kind: 'text', text, alternatives: [...shown, ...s.alts], blob, by: 'browser' });
     else if (auto && !text) tell({ kind: 'none' });
+    // Google's recogniser failed: Gemini hears the next few minutes
+    else if (!s.local && (broken || s.error === 'network') && mayAskGemini()) { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry', why: 'switched' }); }
     else if (s.error === 'network' && !s.local && packState(s.lang).status === 'ready') { onlineDownUntil = Date.now() + 180000; tell({ kind: 'retry' }); }
     else if (s.micError) tell({ kind: 'error', error: s.micError });
     else if (broken && canOffer(s.lang)) tell({ kind: 'setup' });
@@ -288,7 +315,10 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     else if (!navigator.onLine || s.error === 'network') tell({ kind: 'offline', blob });
     else if (s.avgDb !== undefined && s.avgDb < QUIET_DBFS && !s.watch.heard()) tell({ kind: 'error', error: 'quiet' });
     else if (blob && wisprAvailable()) tell({ kind: 'text', text: '', alternatives: [], blob });
-    else tell({ kind: 'error', error: 'empty', offer: s.alone && canOffer(s.lang) });
+    // the browser's recogniser heard nothing although the button was held (iPhones do this): somebody else listens next time
+    else if (s.alone && !s.local && mayAskGemini()) { onlineDownUntil = Date.now() + 600000; tell({ kind: 'retry', why: 'switched' }); }
+    else if (s.alone && !s.local && packState(s.lang).status === 'ready') { onlineDownUntil = Date.now() + 600000; tell({ kind: 'retry' }); }
+    else tell({ kind: 'error', error: 'empty', offer: s.alone && !onPhone() && canOffer(s.lang) });
   }, [release]);
 
   const start = useCallback(async (opts: { answerMs?: number } = {}) => {
@@ -334,15 +364,12 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     s.local = browserSpeech() === 'local';
     if (localCheck) { await localCheck; if (gaveUp()) return; }
     if (s.own && useBrowser(bcp)) s.own = false;
+    s.gemini = whoHears({ smart: smartFirst, browser: !s.local && useBrowser(bcp), gemini: mayAskGemini() }) === 'gemini';
+    if (s.gemini) s.own = true; // the app records by itself, and Gemini hears the recording
     // Firefox's recogniser only in a language it has a model for; otherwise the built-in voice (or setting it up)
     const noLocal = s.local && localAvail.get(bcp) !== 'available';
     // a recording for Wispr needs the microphone too, so it is one or the other
     const Rec = native || s.own || wisprAvailable() || noLocal ? undefined : SRClass();
-    const pack = packState(s.lang);
-    if (Rec && !s.local && !auto && !onPhone() && !offered && builtInSupported() && pack.status === 'none' && !pack.error && navigator.onLine) {
-      fail({ kind: 'setup' });
-      return;
-    }
     s.alone = !!Rec;
     if (!native && !s.own && !Rec && !wisprAvailable()) {
       fail(builtInSupported() ? { kind: 'setup' } : { kind: 'error', error: 'unsupported' });
@@ -358,8 +385,8 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
     // Somebody who already has one of Hindi and English gets the other (on a laptop, where
     // data is not scarce; phones have a button for it in Settings).
     const other = partner(s.lang);
-    if (s.own && other && !onPhone() && navigator.onLine) checkPack(other).then(() => { const o = packState(other); if (o.status === 'none' && !o.error) downloadEars(s.lang); });
-    if (s.own) warmUp(s.lang); else if (s.alone) s.opening = false; else if (native) ready(); else s.opening = true;
+    if (s.own && !s.gemini && other && !onPhone() && navigator.onLine) checkPack(other).then(() => { const o = packState(other); if (o.status === 'none' && !o.error) downloadEars(s.lang); });
+    if (s.own) { if (packState(s.lang).status === 'ready') warmUp(s.lang); } else if (s.alone) s.opening = false; else if (native) ready(); else s.opening = true;
     navigator.vibrate?.(30);
     // the level meter normally ends a recording; this is for when it cannot run
     const limit = () => { s.timer = window.setTimeout(() => { if (cur.current === s && s.mode !== 'hold') stop(); }, s.mode === 'answer' && s.alone ? ANSWER_MS : s.mode === 'answer' && !s.own ? s.windowMs : MAX_MS); };
@@ -393,7 +420,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
         rec.lang = langInfo(langRef.current).bcp47;
         if (s.local) rec.processLocally = true;
         rec.interimResults = true;
-        rec.continuous = !onPhone(); // Android's recogniser always stops at a pause
+        rec.continuous = !onPhone() || isApple(); // an iPhone would stop at the first pause while the button is held. Android's recogniser always stops at a pause
         rec.maxAlternatives = 3;
         rec.onresult = (e) => {
           const finals: string[] = [], alts: string[] = [];
@@ -407,6 +434,7 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
           }
           s.finals = [...before, ...(onPhone() ? [joinPieces(finals)] : finals).filter(Boolean)];
           s.live = live;
+          const whole = joinPieces([...s.finals, live]); if (whole && s.lives?.[s.lives.length - 1] !== whole) s.lives = [...(s.lives ?? []), whole].slice(-6);
           s.alts = s.finals.length === 1 ? alts : []; // alternatives of one piece are not whole sentences
           if (!s.closed) setInterim(joinPieces([...s.finals, live]));
           pauseSoon();
@@ -507,9 +535,11 @@ export function useHoldToTalk(onOutcome: (o: MicOutcome) => void, lang: Lang) {
       else { s.letGo = true; window.setTimeout(() => { if (cur.current === s) stop(); }, AFTER_RELEASE); }
       return;
     }
+    // a tap is not enough: the button is held while speaking (a press from the keyboard is a tap that goes on)
+    if (heldMs > 0) { cur.current = null; epoch.current++; s.rec?.abort(); native?.cancelListening().catch(() => undefined); release(s); cb.current({ kind: 'tapped' }); return; }
     s.mode = 'tap';
     s.onTap?.();
-  }, [stop]);
+  }, [stop, release]);
 
   /** Stop listening, and drop a recording that is still being turned into text. */
   const cancel = useCallback(() => {

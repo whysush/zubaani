@@ -8,6 +8,7 @@ import { daysFor, dietSplit, dietText, onDays } from './diet';
 import { alsoSaid, dietIn, FASTFOOD, noDiet, NOFOOD, specialDays, startIntake } from './intake';
 import { Chip, Effect, EngineState, Reply, Result } from './engine';
 import { commonName, figures } from './intent';
+import { bestScore } from './match';
 import { findCustomerByName, shopTokens } from './interpret';
 import { balanceOf, newId } from './ledger';
 import { formatINR } from './numbers';
@@ -30,7 +31,7 @@ const PLAN = /\b(?:subscription\w*|sabs?kr\w*|subskr\w*|plan\w*|mess)\b/;
 const DELIVER = /\b(?:deliver\w*|dili?[vb]\w*|deli[vb]\w*|pahun?ch\w*|pohu?n?ch\w*|paucha\w*)\b/;
 const NO = /\b(?:nahi|nahin|nai|mat|not|no|never|didn't|didnt|don't|dont|doesn't|doesnt|won't|wont|bina|without)\b/;
 const ALL = /\b(?:sab|sabhi|sabka|sabke|sabko|sabki|all|everyone|every one|sar[aei]|pur[aei] (?:list|lunch|dinner))\b/;
-const EXCEPT = /\b(?:chhod\w*|chod\w*|except|siva\w*|siwa\w*|alava|alawa|but not)\b/;
+const EXCEPT = /\b(?:chhod\w*|chod\w*|except|siva\w*|siwa\w*|alava|alawa|but not)\b|\b(?:bas|sirf|only|just)\b.*\b(?:r[ae]h gay\w*|bach\w*|left|remaining)\b/;
 const HOWMANY = /\b(?:kitn\w*|how many|how much|total|ginti|count)\b/, WHO = /\b(?:kis\w*|kin\w*|kaun ?\w*|who|whom|whose|which)\b/;
 const MONEY = /\b(?:pais[ae]|rupa\w*|rupe\w*|rs|payment\w*|baki|udhar\w*|due|dues|owe\w*|kama\w*|earn\w*|revenue|income|collection|bill|hisab|amount|balance|vasul\w*|pending)\b/;
 const PAUSE = /\b(?:paus\w*|pos|pauz|rok\w*|ruk\w*|skip\w*|hold|chh?ut+i\w*|bahar|gaon|gav|ga[uo]nv|vacation|holiday|out of (?:town|station)|away|travel\w*|trip|leave|band|off|cancel\w*|stop\w*|(?:mat|nahi|nahin|nai) (?:\w+ )?(?:bhej\w*|ban\w*|den\w*|do|dijiye|lag\w*|chahiy?e\w*|le\w*|kha\w*|aye\w*|aeg\w*|karna)|rehne (?:do|de|dena|dijiye)|(?:don't|dont|do not|won't|wont|not|doesn't|doesnt) (?:\w+ )?(?:send|make|need|want|come|eat|take|have|cook)\w*|no (?:lunch|dinner|tiffin|food|meal))\b/;
@@ -52,9 +53,10 @@ function prefsIn(t: string): string[] {
   if (/\b(?:sugar free|diabet\w*)\b/.test(t)) out.push('sugar free');
   for (const [re, what] of FOODS) {
     const m = re.exec(t); if (!m) continue;
-    const near = t.slice(Math.max(0, m.index - 14), m.index + m[0].length + 24);
-    if (/\b(?:kam|less|halk\w*|thod\w*)\b/.test(near)) out.push(`less ${what}`);
-    else if (/\b(?:zyada|jyada|extra|more|tez)\b/.test(near)) out.push(`extra ${what}`);
+    // only its own part of the sentence: "roti zyada dena aur pyaaz nahi"
+    const near = `${t.slice(Math.max(0, m.index - 14), m.index).split(/ (?:aur|and|par|but) /).pop()}${m[0]}${t.slice(m.index + m[0].length, m.index + m[0].length + 24).split(/ (?:aur|and|par|but) /)[0]}`;
+    if (/\b(?:zyada|jyada|extra|more|tez)\b/.test(near)) out.push(NO.test(near) ? `less ${what}` : `extra ${what}`); // "thodi zyada" is more, "zyada mat" is less
+    else if (/\b(?:kam|less|halk\w*|thod\w*)\b/.test(near)) out.push(`less ${what}`);
     else if (NO.test(near) || /\ballerg\w*/.test(t) || /\bparhez\b/.test(t)) out.push(/\ballerg\w*/.test(t) ? `${what} allergy` : `no ${what}`);
   }
   return out;
@@ -85,7 +87,7 @@ export function whenIn(t: string, now: number): When {
   };
   const span = NUM(t, NUMDAY) ?? (NUM(t, '(?:haft[aei]|weeks?)') ?? 0) * 7; let n: number | undefined = span || undefined;
   if (!n && /\b(?:ek|1|one|a|pur[aei]) (?:mahin[aei]|month)\b/.test(t)) n = 30;
-  const cut = /^(.*?)\b(?:se|from)\b(.*)$/.exec(t), till = /^(.*?)\b(\S+(?: \S+)?) (?:tak|taq)\b/.exec(t) ?? undefined, until = /\b(?:till|until|to|upto) (.+)$/.exec(t);
+  const cut = /^(.*?)\b(?:se|from)\b(.*)$/.exec(t), till = /^(.*?)\b(\S+(?: \S+)?) (?:tak|taq)\b/.exec(t) ?? undefined, until = /\b(?:till|until|upto|to(?= (?:the )?(?:\d|mon|tue|wed|thu|fri|sat|sun|next|tomorrow|som|mangal|budh|guru|shuk|shani|ravi|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))) (.+)$/.exec(t);
   let from: number | undefined, to: number | undefined;
   if (cut) from = /\bfrom\b/.test(t) ? dayIn(cut[2].split(/\b(?:to|till|until|for)\b/)[0]) ?? dayIn(cut[1]) : dayIn(cut[1].split(' ').slice(-5).join(' ')) ?? dayIn(cut[1]);
   if (till) to = dayIn(till[2], from ?? today); else if (until && PAUSE.test(t)) to = dayIn(until[1], from ?? today);
@@ -95,12 +97,14 @@ export function whenIn(t: string, now: number): When {
   if (/\b(?:kal aur parso|tomorrow and day after)\b/.test(t)) { from = addDays(today, 1); to = addDays(today, 2); }
   if (to === undefined && /\b(?:kal|tomorrow)\b.*\b(?:aur|and)\b.*\b(?:parso|parson|day after)\b/.test(t)) { from = addDays(today, 1); to = addDays(today, 2); }
   // "shanivaar ravivaar dono nahi"
-  if (to === undefined && !n && wd.length === 2 && !/\b(?:se|from|har|every|sirf|only)\b/.test(t)) { const a = nextWd(wd[0], today, strict), b = nextWd(wd[1], today, strict); if (Math.abs(Math.round((a - b) / DAY)) === 1) { from = Math.min(a, b); to = Math.max(a, b); } }
+  if (to === undefined && !n && wd.length === 2 && !/\b(?:se|from|har|every|sirf|only)\b/.test(t)) { const a = nextWd(wd[0], today, strict), b = wd[1] - wd[0] === 1 ? addDays(a, 1) : nextWd(wd[1], today, strict); if (Math.abs(Math.round((a - b) / DAY)) === 1) { from = Math.min(a, b); to = Math.max(a, b); } }
   if (to === undefined && /\bweekend\b/.test(t)) { from = nextWd(6, today, false); to = addDays(from, 1); }
   if (/\b(?:is|iss|pur[aei]|this) (?:haft[aei]|week)\b/.test(t) && to === undefined && from === undefined) { from = today; to = nextWd(0, today, false); }
   if (to !== undefined && from !== undefined && to < from) to = addDays(to, 7);
   return { from, to, n, wd, open: /\b(?:jab tak|until (?:they|he|she|i|further)|next notice|agl[ei] (?:khabar|soochna|notice)|batane tak)\b/.test(t), tomorrow: /\b(?:kal|tomorrow)\b/.test(t), past: /\byesterday\b/.test(t) };
 }
+/** "har din", "roz", "saato din": all seven days. */
+export const EVERYDAY = /\b(?:(?:har|har ek|pratyek|every|each) (?:din|roz|day)|har ?roz|roz\w*|daily|dely|everyday|all days|sab din|sare din|(?:sat|sato|saton|7) din|pur[ae] haft[ae]|whole week|all week|bina chh?ut+i)\b/;
 /** "somvaar se shukravaar", "sirf Monday Wednesday Friday": the days of a plan. */
 export function planDays(t: string): number[] | undefined {
   const hit = WEEKDAYS.map(([re, d]) => ({ d, at: re.exec(t)?.index ?? -1 })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
@@ -115,6 +119,24 @@ export interface Heard { stranger?: Customer; t: string; text: string; toks: Tok
 // words of this trade are never half-heard names
 export const TRADE_WORD = (n: string) => { const t = ` ${n} `; return [LUNCH, DINNER, BREAK, FOOD, PLAN, DELIVER, MONEY, PAUSE, RESUME, ALL].some((r) => r.test(t)) || WEEKDAYS.some(([r]) => r.test(t)) || FOODS.some(([r]) => r.test(t)) || /^(?:kal|aj|parso|liye|rah[aei]|ja|jay\w*|kar|karo|do|de|di|diy[ae]|ho|hai|hain|gay[aei]|gai|ke|ka|ki|ko|ne|se|tak|uska|uski|unka|ek|aur|ab|sirf|bhi|naya|new|customer|grahak|ghar|monthly|weekly|daily|roz|mahin\w*|haft\w*|per|prepare|extra|kitn\w*|kis\w*|band|send|make|the|for|and|is|his|her|lega|legi|lenge|leg\w*|din|days?|week|month|lagao|laga|add|give|from|to|today|tomorrow|rate|price|chahiye|\d.*)$/.test(n); };
 
+/** Never a person, although "ko" or "ka" can follow: times, places, things, and "everybody". */
+const NOT_PERSON = /^(?:time|taim|samay|waqt|baje|bajay|tarikh|tarik|date|subah|sham|rat|dopahar|noon|morning|evening|night|kam|chiz|log|logo|logon|bach+[aeo]\w*|office|aphis|ofis|menu|list|gas|bank|kitchen|rasoi|dukan|shop|market|bazar|mausam|khate|khata|hisab|naam|nam|number|phone|usko|unko|isko|inko|unhe\w*|inhe\w*|use|ise|isk[aei]|unk[aei]|ink[aei]|usk[aei]|mujhe|mujhko|hum\w*|ham\w*|mer[aei]|aap\w*|ap|tum\w*|jis\w*|kon|kaun|koi|kuch|har|hamesha|bar|dafa|jagah|wahan|yahan|sath|bad|pehle|pahle|andar|bahar|taraf|bol[aei]?|bolo|suno|dekho|acha|achha|thik|please|yar|yaar|arre|are|han|haan|nahi|mat|ji|veg|nonveg|non|jain|upvas|wal[aei]|hafte|someone|him|her|them|me|us|it|that|this|every|each|one|two|do|tin|char|panch|hello|subha|mahina|sal|year|person|banda|bandi|ladk[aei]|admi|aurat|uncle|aunty|bhaiya|bhai|didi|madam|sir|sahab)$/;
+/** Someone who is not in the book, anywhere in a sentence about food: "kal se Soma ko har din khana dena hai". */
+function newPerson(clean: string): string | undefined {
+  const fine = (x?: string) => { const n = plain(x ?? '').trim(); return !!n && (n.length > 2 || /^(?:om|jai|md)$/.test(n)) && !TRADE_WORD(n) && !NOT_PERSON.test(n); };
+  const w = clean.split(' '), from = (i: number) => { const sur = i + 1 < w.length && SURNAMES.has(w[i + 1].toLowerCase()) && !/^khan$/i.test(w[i + 1]); return [w[i], ...(sur ? [w[i + 1]] : [])].map((x) => commonName(x) ?? titleCase(x)).join(' '); };
+  const said = /\bna+m (?:hai |h )?(?:hai )?([\p{L}\p{M}]+)/iu.exec(clean) ?? /\b(?:customer|grahak|banda|bandi|ladk[aei]|aadmi|admi|aunty|uncle|madam) (?:hai |hain |aaya hai |aayi hai |aaye hain )?([\p{L}\p{M}]+)/iu.exec(clean);
+  if (said && fine(said[1])) return from(w.indexOf(said[1]));
+  for (let i = 1; i < w.length; i++) if (/^(?:ko|ka|ke|ki|ne)$/i.test(w[i])) {
+    let k = i - 1; while (k > 0 && /^(?:ji|jee|bhai|bhaiya|didi|aunty|auntie|uncle|madam|sir|sahab|saab|bhabhi|naam)$/i.test(w[k])) k--;
+    if (k > 0 && SURNAMES.has(w[k].toLowerCase()) && fine(w[k - 1])) k--;
+    if (fine(w[k])) return from(k);
+  }
+  // "Soma kal se khana legi", "kal se Soma khana legi": the one who takes it
+  if (/\b(?:leg[ai]|leng[ei]|khayeg[ai]|khayeng[ei]|chahiye|wants?|needs?|will take)\b/i.test(clean)) { const i = w.findIndex((x, j) => fine(x) && !/^(?:wants?|needs?|will|take|start\w*|every|food|sab|dono)$/i.test(x) && j < 4); if (i >= 0) return from(i); }
+  return undefined;
+}
+
 function hear(text: string, ctx: WorkCtx, lang: string, now: number): Heard {
   const toks = shopTokens(text, ctx, lang as never), said = lang === 'hi' || lang === 'en' ? figures(text) : figures(toks.map((x) => x.raw || x.n).join(' '));
   const t = plain(lang === 'hi' || lang === 'en' ? said : `${said} ${toks.map((x) => x.n).join(' ')}`);
@@ -122,6 +144,9 @@ function hear(text: string, ctx: WorkCtx, lang: string, now: number): Heard {
   toks.forEach((x, i) => { if (TRADE_WORD(plain(x.raw || x.n).trim())) used.add(i); });
   const other = stranger(text, ctx.customers);
   if (other) toks.forEach((x, i) => { const w = (x.raw || x.n).toLowerCase(); if (w === other.surname || w === other.said.split(' ')[0].toLowerCase()) used.add(i); });
+  // "Iqbal Khan", when the only Khan in the book is Farah: somebody else, not her
+  const alien = toks.findIndex((x, i) => { const last = toks[i + 1]?.raw.toLowerCase(), n = plain(x.raw).trim(); return (!!commonName(x.raw) || (n.length > 2 && !TRADE_WORD(n) && !NOT_PERSON.test(n) && !/^(?:mr|mrs|shri|smt)$/.test(n))) && !!last && SURNAMES.has(last) && !ctx.customers.some((c) => bestScore(x.raw, [c]) >= 0.85) && ctx.customers.some((c) => c.name.toLowerCase().split(' ').slice(1).includes(last)); });
+  if (alien >= 0) { used.add(alien); used.add(alien + 1); name = `${commonName(toks[alien].raw) ?? titleCase(toks[alien].raw)} ${titleCase(toks[alien + 1].raw)}`; }
   for (let k = 0; k < 6; k++) {
     const hit = findCustomerByName(toks, used, ctx.customers); if (!hit) break;
     hit.idx.forEach((i) => used.add(i));
@@ -134,7 +159,7 @@ function hear(text: string, ctx: WorkCtx, lang: string, now: number): Heard {
     }
   }
   if (other) name = other.said;
-  if (!people.length && !unsure && !other) {
+  if (!people.length && !unsure && !other && alien < 0) {
     const clean = text.replace(/[,.!?।]/g, ' ').replace(/\s+/g, ' ').trim();
     const m = /^(?:naya (?:customer|grahak) |new customer |add |give )?((?:\p{L}[\p{L}\p{M}'.]* ){1,2}?)(?:ji )?(?:ko|ka|ki|ke|ne|for|a|from)\b/iu.exec(`${clean} `);
     const own = m?.[1].trim().split(' ').filter((x) => !TRADE_WORD(plain(x).trim()) && !/^na+m$/i.test(x));
@@ -145,6 +170,12 @@ function hear(text: string, ctx: WorkCtx, lang: string, now: number): Heard {
     else if (own?.length) name = own.map((x) => commonName(x) ?? titleCase(x)).join(' ');
     else name ??= clean.split(' ').map((w) => (TRADE_WORD(plain(w).trim()) ? undefined : commonName(w))).find(Boolean);
   }
+  if (!people.length && !unsure && !other && (FOOD.test(t) || PLAN.test(t) || LUNCH.test(t) || DINNER.test(t) || BREAK.test(t))) {
+    const sure = name?.split(' ').every((x) => { const n = plain(x).trim(); return n.length > 2 && !NOT_PERSON.test(n) && !TRADE_WORD(n); });
+    if (!sure) name = newPerson(text.replace(/[,.!?।]/g, ' ').replace(/\s+/g, ' ').trim());
+  }
+  // "Om Prakash", "Sai Krishna": two first names side by side are one person
+  if (name && !people.length && !name.includes(' ')) { const pre = new RegExp(`(\\p{L}+)\\s+${name}\\b`, 'iu').exec(text)?.[1], p = pre && !TRADE_WORD(plain(pre).trim()) && !NOT_PERSON.test(plain(pre).trim()) ? /^(?:om|ram|sai|jai|sri|shri|md)$/i.test(pre) ? titleCase(pre) : commonName(pre) : undefined; if (p) name = `${p} ${name}`; else if (/^(?:om|ram|sai|jai|sri|shri|md)$/i.test(name)) { const next = new RegExp(`\\b${name}\\s+(\\p{L}+)`, 'iu').exec(text)?.[1], q = next && commonName(next); if (q) name = `${titleCase(name)} ${q}`; } }
   // "Meena Gupta wants two dinners": the surname belongs to the name
   if (name && !people.length && !name.includes(' ')) { const sur = new RegExp(`\\b${name}\\s+(\\p{L}+)`, 'iu').exec(text)?.[1]; if (sur && SURNAMES.has(sur.toLowerCase())) name = `${name} ${titleCase(sur)}`; }
   const meal = MEALS.filter((m) => ({ lunch: LUNCH, dinner: DINNER, breakfast: BREAK }[m].test(t)));
@@ -153,13 +184,13 @@ function hear(text: string, ctx: WorkCtx, lang: string, now: number): Heard {
 }
 /** The price said, leaving out days, dates, times and how many meals. */
 export function priceIn(t: string): { rate: number; month: boolean } | undefined {
-  const s = t.replace(new RegExp(`\\b\\d+ (?:${NUMDAY}|haft\\w*|weeks?|mahin\\w*|months?|baje|tarikh|st|nd|rd|th|${MONTHS.join('|')}|tiffin\\w*|lunch|dinner|meals?|dab+\\w*|log\\w*|extra)\\b`, 'g'), ' ').replace(/\b\d+(?:st|nd|rd|th)\b|\b\d+:\d+\b/g, ' ');
+  const s = t.replace(/\b\d{1,2} (?:se|to) \d{1,2} tak\b/g, ' ').replace(new RegExp(`\\b\\d+ (?:${NUMDAY}|haft\\w*|weeks?|mahin\\w*|months?|baje|tarikh|tarik|st|nd|rd|th|(?:${MONTHS.join('|')})\\w*|tiffin\\w*|lunch|dinner|meals?|dab+\\w*|log\\w*|extra)\\b`, 'g'), ' ').replace(/\b\d+(?:st|nd|rd|th)\b|\b\d+:\d+\b/g, ' ');
   const all = [...s.matchAll(/(?<!\d)(\d+(?:\.\d+)?)\b/g)].map((m) => ({ n: +m[1], rest: s.slice(m.index! + m[0].length, m.index! + m[0].length + 30), pre: s.slice(Math.max(0, m.index! - 14), m.index!) })).filter((x) => x.n >= 20 && x.n <= 20000);
   if (!all.length) return undefined;
   const x = all.find((a) => /^ (?:rup|rs|per|ka|ke|ki|ek|each|a )/.test(a.rest)) ?? all[all.length - 1];
   return { rate: x.n, month: x.n > 400 && !/\b(?:per meal|per tiffin|ek tiffin|each)\b/.test(s) };
 }
-const countIn = (t: string) => { const m = new RegExp(`\\b(\\d+|ek|do|one|two) (?:extra |aur |more |roz |guest )?(?:tif+in\\w*|lunch\\w*|din+er\\w*|dab+\\w*|meals?|thali\\w*|plates?)\\b`).exec(t) ?? /\bextra (\d+|ek|do|one|two)\b/.exec(t) ?? /\b(\d+|ek|do|one|two) (?:extra|aur|more)\b/.exec(t); const n = m ? ({ ek: 1, one: 1, do: 2, two: 2 } as Record<string, number>)[m[1]] ?? +m[1] : undefined; return n && n <= 50 ? n : undefined; };
+const countIn = (t: string) => { const heads = /\b(\d+) log(?:o|on)? (?:ka|ke|ki|ko)\b/.exec(t); if (heads && +heads[1] > 1 && +heads[1] <= 50 && /\b(?:mehman\w*|guests?)\b/.test(t)) return +heads[1] - 1; /* food for three is two more */ const m = new RegExp(`\\b(\\d+|ek|do|one|two) (?:extra |aur |more |roz |guest )?(?:tif+in\\w*|lunch\\w*|din+er\\w*|dab+\\w*|meals?|thali\\w*|plates?)\\b`).exec(t) ?? /\bextra (\d+|ek|do|one|two)\b/.exec(t) ?? /\b(\d+|ek|do|one|two) (?:extra|aur|more)\b/.exec(t); const n = m ? ({ ek: 1, one: 1, do: 2, two: 2 } as Record<string, number>)[m[1]] ?? +m[1] : undefined; return n && n <= 50 ? n : undefined; };
 
 const price0 = (t: string) => priceIn(t.replace(/\b[6-9]\d{9}\b/g, ' '));
 
@@ -405,7 +436,7 @@ function newPlan(state: EngineState, ctx: WorkCtx, h: Heard, source: Source, onc
   if (!c && !once) {
     const two = (/\b(\d{2,3}) (?:aur|and|or) (\d{2,3})\b/.exec(h.t) ?? []).slice(1).map(Number);
     const price0 = priceIn(h.t), pm = price0 && perMeal(price0, days), terms0 = /\b(?:mahin\w*|month\w*)\b/.test(h.t) ? 'monthly' as const : /\b(?:haft\w*|week\w*)\b/.test(h.t) && !/\b(?:agl|next)/.test(h.t) ? 'weekly' as const : undefined, pf = prefsIn(h.t);
-    return startIntake(state, { ...alsoSaid(h.text), name, meals: h.meal.length ? h.meal : undefined, days: specialDays(h.t).veg || specialDays(h.t).fast ? undefined : days, start: h.w.from !== undefined && (!(specialDays(h.t).veg || specialDays(h.t).fast) || /\b(?:aj|kal|parso) se\b|\bfrom\b/.test(h.t)) ? start : undefined, until: h.w.n && h.w.n > 1 ? addDays(start, h.w.n - 1) : undefined, qty: qty > 1 ? qty : undefined, rates: two.length === h.meal.length && two.length > 1 ? Object.fromEntries(h.meal.map((m, i) => [m, two[i]])) : pm && h.meal.length ? Object.fromEntries(h.meal.map((m) => [m, pm.rate])) : undefined, terms: terms0, prefs: pf.length ? pf : undefined }, ctx, source, h.now);
+    return startIntake(state, { ...alsoSaid(h.text), name, meals: h.meal.length ? h.meal : undefined, days: specialDays(h.t).veg || specialDays(h.t).fast ? undefined : days ?? (EVERYDAY.test(h.t) ? [0, 1, 2, 3, 4, 5, 6] : undefined), start: h.w.from !== undefined && (!(specialDays(h.t).veg || specialDays(h.t).fast) || /\b(?:aj|kal|parso) se\b|\bfrom\b/.test(h.t)) ? start : undefined, until: h.w.n && h.w.n > 1 ? addDays(start, h.w.n - 1) : undefined, qty: qty > 1 ? qty : undefined, rates: two.length === h.meal.length && two.length > 1 ? Object.fromEntries(h.meal.map((m, i) => [m, two[i]])) : pm && h.meal.length ? Object.fromEntries(h.meal.map((m) => [m, pm.rate])) : undefined, terms: terms0, prefs: pf.length ? pf : undefined }, ctx, source, h.now);
   }
   if (!h.meal.length) {
     if (once && live.length === 1) h.meal.push(mealOf(live[0]));
@@ -549,7 +580,7 @@ function step(state: EngineState, text0: string, ctx: WorkCtx, source: Source): 
     if (/\b(?:summary|samari|report|saransh)\b/.test(t)) return /\b(?:mahin\w*|month\w*|haft\w*|week\w*)\b/.test(t) ? earnings(state, ctx, h) : info(state, ...tiffinBrief(ctx, now));
     if (earn && asks && !/\b\d/.test(t)) return earnings(state, ctx, h);
     if ((HOWMANY.test(t) || WHO.test(t)) && /\b(?:baki|pending|due|dues|owe\w*|udhar|dene|lene)\b/.test(t) && /\b(?:pais[ae]|payment\w*|rupa\w*|owe\w*|udhar|dues?|bill|fees|hisab|money)\b/.test(t) && !food) return duesList(state, ctx);
-    if (WHO.test(t) && /\b(?:pais[ae]|payment\w*|paid|pay)\b/.test(t) && /\b(?:kiya|kiye|diy[ae]|di|paid|pay|aya|mila|mile)\b|n't/.test(t) && !food) return no || /n't/.test(t) ? duesList(state, ctx) : whoPaid(state, ctx, h);
+    if (WHO.test(t) && /\b(?:pais[ae]|payment\w*|paid|pay)\b/.test(t) && /\b(?:kiya|kiye|diy[ae]|di|paid|pay|aya|mila|mile|de rah\w*|det[aei])\b|n't/.test(t) && !food) return no || /n't/.test(t) ? duesList(state, ctx) : whoPaid(state, ctx, h);
     if ((WHO.test(t) || HOWMANY.test(t)) && /\b(?:owe\w*|baki|udhar|outstanding|dues)\b/.test(t) && !food && !deliver && !h.name || !h.name && /^ (?:sab ka |pura )?(?:khata|hisab|udhar(?: ki)? list|kis ki list)(?: (?:dikha\w*|batao|bata do|sunao|kholo))? $/.test(t)) return duesList(state, ctx);
     if (WHO.test(t) && food && !MONEY.test(t.replace(/\bbaki\b/g, '')) && /\b(?:baki|left|bach[aei])\b/.test(t)) return leftToday(state, ctx, h);
     if ((WHO.test(t) || asks) && /\b(?:chh?ut+i\w*|paus\w*|off|band)\b/.test(t) && !/\b(?:kar do|karo|rakh)\b/.test(t)) {
@@ -570,7 +601,7 @@ function step(state: EngineState, text0: string, ctx: WorkCtx, source: Source): 
   // ---- everybody at once: "sab ka lunch deliver ho gaya", "kal sabki chhutti"
   const went = /\b(?:raste|rasta) (?:mein|me|mai|par)\b|\bdelivery boy le (?:gay\w*|gai)\b|\b(?:nikal (?:gay\w*|gai|chuk\w*|diy\w*)|nikl\w*|dispatch\w*|ra[vw]ana\w*|out for|on (?:the|its) way|bhej (?:diy\w*|di|chuk\w*))\b/.test(t);
   const arrived = deliver || /\b(?:de (?:diy\w*|ay\w*|di)|mil (?:gay\w*|gai|chuk\w*)|delivered|di ?ya)\b/.test(t);
-  const missed = (deliver && no) || /\b(?:ghar (?:par |pe )?(?:band|nahi|koi nahi)|tala|locked|wapas (?:le|la)\w*|(?:tif+in|dab+a) wapas (?!chalu|shuru)|miss\w*|fail\w*|not home)\b/.test(t) && (food || deliver);
+  const missed = (deliver && no) || (food && /\b(?:nahi|nahin|nai|not) mil[aei]\b/.test(t)) || /\b(?:ghar (?:par |pe )?(?:band|nahi|koi nahi)|tala|locked|wapas (?:le|la)\w*|(?:tif+in|dab+a) wapas (?!chalu|shuru)|miss\w*|fail\w*|not home)\b/.test(t) && (food || deliver);
   const cooking = /\b(?:ban rah\w*|bana rah\w*|pak rah\w*|banana (?:shuru|chalu|start)|cooking|preparing|started? (?:cooking|making))\b/.test(t), isReady = /\b(?:taiyar|tayar|taiar|ready|redi|ban (?:gay\w*|gai|chuk\w*|ke)|pai?c?k (?:ho|kar|hua)\w*|packed)\b/.test(t);
   const still = /\b(?:abhi|yet|still)\b/.test(t), later = /\b(?:karung\w*|kareng\w*|dung[ai]|deng[ei]|pahunchaung\w*|will|going to|gonna)\b|\b(?:karn[ae]|den[ae]|bhejn[ae]|pahunchan[ae]) (?:hai|hain|baki)\b/.test(t);
   if (!asks && (food || deliver) && !price0(t) && ((no && (isReady || cooking || went)) || (no && still && (missed || (food && /\bpahun?ch\w*|\bmil[ae]\b/.test(t)))) || (named && deliver && later && !no && !plan && !h.w.tomorrow))) return notYet(state, ctx, h);
@@ -582,7 +613,14 @@ function step(state: EngineState, text0: string, ctx: WorkCtx, source: Source): 
     if (arrived) return deliveries(state, ctx, h, 'done', source);
   }
   if (!named && ALL.test(t) && !asks && PAUSE.test(t) && (food || /\bchh?ut+i\b/.test(t)) && h.w.from !== undefined) { h.people = regulars(ctx, now); if (h.people.length) return everyoneOff(state, ctx, h, source); }
+  // "20 tarikh ko hum chhutti par hain": the owner is off, so the kitchen is closed
+  if (!named && !h.unsure && !asks && h.w.from !== undefined && /\b(?:hum|ham|hamari|hamara|main|we|kitchen|rasoi)\b/.test(t) && /\b(?:chh?ut+i\w*|band|closed?|bahar|holiday)\b/.test(t)) { const r = regulars(ctx, now); if (r.length) { h.people = r; return everyoneOff(state, ctx, h, source); } }
+  // food for somebody whose name was not caught: ask, instead of keeping half a sentence as a to-do
+  if (!anyone && food && !asks && !no && !ALL.test(t) && !price0(t) && /\b(?:ko|usko|unko|isko|inko|use|ise)\b/.test(t) && /\b(?:roz\w*|daily|har|every|se|from|mahin\w*)\b/.test(t) && /\b(?:den[aei]|do|bhej\w*|lag\w*|chalu|shuru|start)\b/.test(t))
+    return question(state, `${text.replace(/(?:^|\s)(?:\S+ ko|usko|unko|isko|inko|use|ise)(?=\s)/i, ' ').trim()}, naam hai`, 'Who is this tiffin for? Say or type the name.', 'Yeh tiffin kiske liye hai? Naam boliye.', []);
   if (!anyone) return null;
+  // written in someone's khata: "party ka khana" is what it was for, not a meal of a plan
+  if (named && price0(t) && !plan && /\budhar\w*\b|\bkhat[ae] (?:me|mein|main|mai|par|pe)\b/.test(t)) return null;
 
   // ---- which Neha?
   if (h.unsure) {
@@ -625,7 +663,7 @@ function step(state: EngineState, text0: string, ctx: WorkCtx, source: Source): 
   if (named && h.people.length === 1 && /\b(?:bill|hisab)\b/.test(t) && !price && !/\b(?:bhej\w*|send|whatsapp|likh\w*|clear|chuk\w*|pura|barabar|kar diya|de diya|diya)\b/.test(t)) return about(state, ctx, h.people[0], h);
   if (MONEY.test(t) && !plan && !price) return null;
 
-  const regular = (!named && joins) || /\b(?:roz\w*|daily|har|every|mahin\w*|month\w*|weekly|haft\w*|lagao|laga do|lagwa\w*|lagana|shuru|chalu|start\w*|new|naya|nayi)\b/.test(t), joining = !named && joins, extra = !joining && /\b(?:extra|ek aur|aur ek|\d+ aur|additional|guest\w*|mehman\w*)\b/.test(t), live = named ? livePlans(ctx, h.people[0].id, now) : [];
+  const regular = (!named && joins) || EVERYDAY.test(t) || /\b(?:roz\w*|daily|har|every|mahin\w*|month\w*|weekly|haft\w*|lagao|laga do|lagwa\w*|lagana|shuru|chalu|start\w*|new|naya|nayi)\b/.test(t), joining = !named && joins, extra = !joining && /\b(?:extra|ek aur|aur ek|\d+ aur|additional|guest\w*|mehman\w*)\b/.test(t), live = named ? livePlans(ctx, h.people[0].id, now) : [];
 
   if (named && !asks) {
     // "har budhvaar nahi", "sirf somvaar se shukravaar"
@@ -647,7 +685,7 @@ function step(state: EngineState, text0: string, ctx: WorkCtx, source: Source): 
     if (missed) return deliveries(state, ctx, h, 'skipped', source);
     if (went && (food || deliver || live.length)) return deliveries(state, ctx, h, 'out', source);
     if (arrived && !no && !regular && !extra && (deliver || food) && !plan) return deliveries(state, ctx, h, 'done', source);
-    if ((PAUSE.test(t) || (live.length && (FORGOOD.test(t) || (no && (h.w.n || (food && h.w.from !== undefined)))))) && !price && (food || plan || live.length) && !(RESUME.test(t) && !no && !/\b(?:paus\w*|band|rok\w*|chh?ut+i|skip)\b/.test(t))) return pause(state, ctx, h, source);
+    if ((PAUSE.test(t) || (live.length && (FORGOOD.test(t) || (no && (h.w.n || (h.w.from !== undefined && (food || h.w.to !== undefined))))))) && !price && (food || plan || live.length) && !(RESUME.test(t) && !no && !/\b(?:paus\w*|band|rok\w*|chh?ut+i|skip)\b/.test(t))) return pause(state, ctx, h, source);
     // a day that was paused, and is wanted after all
     if (!no && !price && food && h.w.from !== undefined && !extra && countIn(t) === undefined && !/\b(?:se|from)\b/.test(t) && /\b(?:bhej\w*|den[ai]|de do|chahiy?e|lega|legi|send|banana|bana do|want\w*)\b/.test(t)) {
       const d = dayStart(h.w.from), subs = h.people.flatMap((c) => aboutPlans(ctx, c, h)).filter((s) => pausedOn(s, d + 1));

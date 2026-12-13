@@ -18,6 +18,7 @@
     "dev:saathi": "vite --config saathi/vite.config.ts",
     "build:saathi": "vite build --config saathi/vite.config.ts",
     "build:saathi:pages": "BASE_PATH=/zubaani/ OUT_DIR=dist-pages vite build --config saathi/vite.config.ts",
+    "build:saathi:live": "VITE_GEMINI_KEY=$(sed -n 's/^GEMINI_API_KEY=//p' .env) npm run build:saathi:pages",
     "test:saathi": "tsx --test saathi/src/core/core.test.ts saathi/tests/*.test.ts",
     "typecheck:saathi": "tsc --noEmit -p saathi"
   },

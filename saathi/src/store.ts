@@ -101,7 +101,7 @@ function switchTo(m: Mode) {
   mode = m; KEY = keyOf(m); lastRaw = null;
   try { localStorage.setItem(MODE_KEY, m); } catch { /* one session only */ }
   const next = load();
-  state = { ...next, settings: { ...next.settings, lang: keep.lang, script: keep.script, speak: keep.speak } };
+  state = { ...next, settings: { ...next.settings, lang: keep.lang, script: keep.script, speak: keep.speak, voiceEngine: keep.voiceEngine, onlineSpeech: keep.onlineSpeech } };
 }
 const listeners = new Set<() => void>();
 
