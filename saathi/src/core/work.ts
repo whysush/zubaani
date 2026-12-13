@@ -22,6 +22,7 @@ import { extraStep } from './extra';
 import { dashStep, withPrefix } from './dash';
 import { boardOf, dateText as tiffinDate, livePlans } from './tiffin';
 import { intakeStep } from './intake';
+import { mendWords, otherPerson } from './tiffinMend';
 import { mendTiffin, tiffinBrief, tiffinStep } from './tiffinTalk';
 
 export interface WorkCtx extends EngineCtx {
@@ -799,11 +800,14 @@ export function saathiStep(state: EngineState, input: Input, ctx: WorkCtx): Resu
   }
   if (state.intake && input.kind !== 'audio_error') state = { ...state, intake: undefined };
   if (state.intake) { const r = wordsStep(state, input, ctx); return { ...r, state: { ...state }, reply: { ...r.reply, form: state.intake } }; } // not heard: the question stays
+  if (input.kind === 'text' && ctx.profile?.trade === 'tiffin' && !state.prefix) input = { ...input, text: mendWords(input.text, ctx.customers) };
+  // "200 nahi 300" while a card waits
+  if (input.kind === 'text' && ctx.profile?.trade === 'tiffin' && (state.phase.k !== 'idle' || state.work)) input = { ...input, text: input.text.replace(/^\s*(?:₹|rs\.? ?)?\d+ (?:nahi|nahin|nai|not)[ ,]+(\d+)/i, 'nahi $1') };
   if (input.kind === 'text' && ctx.profile?.trade === 'tiffin' && input.text.trim() && (state.phase.k === 'idle' || /\b(?:tiffin|lunch|dinner|pause|deliver\w*)\b/i.test(input.text))) {
     // meals first: a plan, a pause, a delivery, the kitchen count. A card waiting for its yes keeps its answer.
     const card = state.work?.at === 'confirm' && state.work.d.k === 'effects' ? state.work.d.heard : undefined;
     // "nahi, 5 din" or just "120" while a card waits: the same sentence, corrected
-    const fixed = card ? mendTiffin(card, input.text) : undefined;
+    const fixed = card ? mendTiffin(card, input.text) ?? otherPerson(card, input.text, ctx.customers) : undefined;
     if (fixed) { const r = tiffinStep({ ...state, work: undefined, phase: { k: 'idle' }, queue: [] }, fixed, ctx, input.source); if (r) return r; }
     const p = state.prefix ? withPrefix(state, input.text) : null, said = p ? p.text : input.text;
     const answer = (state.work || state.phase.k !== 'idle') && !['none', 'other', 'unknown', undefined, null].includes(classify(shopTokens(input.text, ctx, 'hi')) as never);
